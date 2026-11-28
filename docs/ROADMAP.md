@@ -9,6 +9,14 @@ Ordine consigliato, dal più utile e meno costoso. 🟢 poco · 🟡 medio · �
 - 🟢 **Ricarica della penna anche col cavo collegato** (EPT_OCP: limite di corrente del P9418 / sorgente del boost).
 
 ## 2. Aggiornamenti
+**Novità (28/11/2026):** Google propone già via OTA `CL3B.260622.286.R2` (build 16833189, patch 2026-11-01),
+mentre il catalogo delle recovery ha ancora `CL3B.260622.276.R5` (16693588, base della v0.1.x).
+I pacchetti OTA ufficiali (link trovati nei dati di Play Services sul tablet):
+- completo, 2,94 GB: `https://ota.googlezip.net/packages/ota-api/package/b079a4154df2d3aa6bf5910218031a77b159f4a3.zip`
+- incrementale da 16693588, 0,18 GB: `https://ota.googlezip.net/packages/ota-api/package/ce9b569334fea5087a89bc1965b7c2e4714af31f.zip`
+Il pacchetto completo basta per ricostruire il port (estrarre `payload.bin` → partizioni) senza la recovery da 18 GB.
+Sul tablet l'OTA di Google fallisce in sicurezza: `update_engine` rifiuta il super da 8,5 GB (si aspetta 12 GB).
+
 - 🟡 **`update_from_official.sh`**: da una nuova versione ufficiale di Googlebook OS (mica) a una nuova release.
   Richiede di ricostruire l'ambiente completo (immagini Google, kernel, Mesa, toolchain) — vedi README.
 - 🟡 **Hetzner Storage Box** come archivio degli aggiornamenti: caricamento solo con chiave SSH,
