@@ -37,7 +37,16 @@ public class PenService extends Service {
                 .setSmallIcon(R.drawable.ic_pen).setContentTitle("Pen monitor")
                 .setContentText("Watching the stylus dock").setOngoing(true).build());
         h.post(poll);
+        h.post(updates);
     }
+
+    /** Update check: at start, then every 6 hours (network on a background thread). */
+    private final Runnable updates = new Runnable() {
+        @Override public void run() {
+            new Thread(() -> UpdateChecker.check(PenService.this)).start();
+            h.postDelayed(this, 6 * 60 * 60 * 1000L);
+        }
+    };
 
     private final Runnable poll = new Runnable() {
         @Override public void run() {

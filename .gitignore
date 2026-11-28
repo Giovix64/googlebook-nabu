@@ -12,3 +12,4 @@ apps/penstatus/assets/*.jpg
 __pycache__/
 *.pyc
 /PIANO.md
+apps/penstatus/assets/
