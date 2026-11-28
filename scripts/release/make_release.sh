@@ -13,7 +13,7 @@ cp "$SRC/boot.img" "$SRC/vendor_boot.img" "$OUT/images/"
 python3 -I "$ROOT/scripts/release/sparse_split.py" "$SRC/super.img" 480 "$OUT/images/super.img" >/dev/null
 cp "$ROOT/scripts/release/installer.html" "$OUT/"
 cp "$ROOT/scripts/release/README.md" "$OUT/"
-python3 -I - "$ROOT/apps/penstatus/assets/spark_dark.jpg" "$OUT/assets/spark.jpg" <<'PY'
+python3 -I - "$(ls "$ROOT"/work/wallpaper/cache/b41976fa*.bin)" "$OUT/assets/spark.jpg" <<'PY'
 import sys; from PIL import Image
 im = Image.open(sys.argv[1]); im.thumbnail((1920, 1920)); im.save(sys.argv[2], quality=85)
 PY
