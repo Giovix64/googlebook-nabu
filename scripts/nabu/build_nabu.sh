@@ -63,6 +63,9 @@ cp "$TU" "$V/lib64/hw/vulkan.turnip.so"
 # libdrm (dentro Turnip) legge l'uevent del dispositivo DRM: deve essere sysfs_gpu, leggibile da
 # surfaceflinger e dalle app (gpu_sphal_domain); con l'etichetta generica sysfs Turnip non trova la GPU
 echo '(genfscon sysfs "/devices/platform/soc@0/ae00000.display-subsystem" (u object_r sysfs_gpu ((s0) (s0))))' >> "$V/etc/selinux/vendor_sepolicy.cil"
+# Luminosità: il composer (drm_hwcomposer) scrive la retroilluminazione KTZ8866; con l'etichetta generica
+# sysfs SELinux lo nega ("Failed to set brightness ... (13)") e lo slider non fa nulla.
+echo '(genfscon sysfs "/devices/platform/soc@0/8c0000.geniqup/880000.i2c/i2c-1/1-0011/backlight" (u object_r sysfs_leds ((s0) (s0))))' >> "$V/etc/selinux/vendor_sepolicy.cil"
 rm -f "$V"/etc/selinux/precompiled_sepolicy*   # la policy va ricompilata dai CIL (genfscon sopra)
 G=$CF/apx/com.google.cf.gralloc
 cp "$G/bin/hw/android.hardware.graphics.allocator-service.minigbm" "$V/bin/hw/"
