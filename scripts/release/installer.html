@@ -137,6 +137,12 @@
       <p class="big" data-t="doneTitle"></p>
       <p data-t="doneText"></p>
     </section>
+    <section class="card" id="c5">
+      <h2><span class="num">5</span><span data-t="skTitle"></span></h2>
+      <p data-t="skText"></p>
+      <ol><li data-t="sk1"></li><li data-t="sk2"></li><li data-t="sk3"></li></ol>
+      <div class="row"><button class="main" id="skip" data-t="skBtn"></button><span class="status" id="skipStatus"></span></div>
+    </section>
   </div>
 
   <aside class="side">
@@ -154,6 +160,13 @@
 /* ------------------------------------------------------------------ testi (en / it / zh-CN) */
 const T = {
   en: {
+    skTitle: "After the first start: skip the update screen",
+    skText: "On the first start the Googlebook setup may insist on a system update that cannot work on this tablet. This skips the setup and opens the desktop (you can add your Google account later in Settings). Also useful any time the setup gets stuck.",
+    sk1: "Let the tablet start normally, until the setup or update screen appears.",
+    sk2: "Connect it to this computer with the USB cable (the tablet stays on).",
+    sk3: "Press the button and pick the tablet (\"Pad 5 Googlebook OS\" or \"Android\").",
+    skBtn: "Skip setup", skDone: "✔ Setup skipped: the desktop is opening on the tablet.",
+    skNoAdb: "The tablet did not answer over USB debugging. Check that it is switched on (not in fastboot) and that no other program is using it (close adb, Android Studio, other installers; on a PC with adb run \"adb kill-server\"), then unplug, reconnect and try again.",
     subtitle: "OS for Xiaomi Pad 5 (nabu) · installer that runs in your browser — nothing is uploaded",
     noUsbTitle: "This browser cannot talk to USB devices",
     noUsbText: "Open this page with Google Chrome or Microsoft Edge on a computer (Windows, macOS, Linux, ChromeOS). Firefox and Safari are not supported.",
@@ -199,6 +212,13 @@ const T = {
             super: (i, n) => `System part ${i} of ${n} (super)`, wipe: "Erase user data", active: "Select slot b", reboot: "Restart" }
   },
   it: {
+    skTitle: "Dopo il primo avvio: salta la schermata di aggiornamento",
+    skText: "Al primo avvio la configurazione di Googlebook può insistere su un aggiornamento di sistema che su questo tablet non può funzionare. Questo pulsante salta la configurazione e apre il desktop (l'account Google lo puoi aggiungere dopo dalle Impostazioni). Utile anche ogni volta che la configurazione si blocca.",
+    sk1: "Lascia avviare normalmente il tablet, finché compare la configurazione o la schermata di aggiornamento.",
+    sk2: "Collegalo al computer con il cavo USB (il tablet resta acceso).",
+    sk3: "Premi il pulsante e scegli il tablet (\"Pad 5 Googlebook OS\" o \"Android\").",
+    skBtn: "Salta la configurazione", skDone: "✔ Configurazione saltata: sul tablet si sta aprendo il desktop.",
+    skNoAdb: "Il tablet non ha risposto via debug USB. Controlla che sia acceso (non in fastboot) e che nessun altro programma lo stia usando (chiudi adb, Android Studio, altri installer; se sul PC c'è adb esegui \"adb kill-server\"), poi scollegalo, ricollegalo e riprova.",
     subtitle: "OS per Xiaomi Pad 5 (nabu) · installer che funziona nel browser — nessun file viene caricato online",
     noUsbTitle: "Questo browser non può comunicare con i dispositivi USB",
     noUsbText: "Apri questa pagina con Google Chrome o Microsoft Edge su un computer (Windows, macOS, Linux, ChromeOS). Firefox e Safari non sono supportati.",
@@ -244,6 +264,13 @@ const T = {
             super: (i, n) => `Sistema, parte ${i} di ${n} (super)`, wipe: "Cancella i dati utente", active: "Seleziona lo slot b", reboot: "Riavvio" }
   },
   zh: {
+    skTitle: "首次启动后：跳过更新画面",
+    skText: "首次启动时，Googlebook 设置向导可能会坚持进行系统更新，但在此平板上无法完成。此按钮会跳过设置并打开桌面（之后可以在“设置”中添加 Google 账号）。设置向导卡住时也可以使用。",
+    sk1: "让平板正常启动，直到出现设置向导或更新画面。",
+    sk2: "用 USB 数据线将平板连接到电脑（平板保持开机）。",
+    sk3: "点击按钮并选择平板（显示为“Pad 5 Googlebook OS”或“Android”）。",
+    skBtn: "跳过设置", skDone: "✔ 已跳过设置：平板上正在打开桌面。",
+    skNoAdb: "平板未通过 USB 调试响应。请确认平板已开机（不是 fastboot 模式），并且没有其他程序正在使用它（关闭 adb、Android Studio 或其他安装程序；如果电脑上有 adb，请运行 \"adb kill-server\"），然后拔下重新连接再试。",
     subtitle: "适用于小米平板 5（nabu）的系统 · 在浏览器中运行的安装程序 —— 不会上传任何文件",
     noUsbTitle: "此浏览器无法与 USB 设备通信",
     noUsbText: "请在电脑（Windows、macOS、Linux、ChromeOS）上使用 Google Chrome 或 Microsoft Edge 打开此页面。不支持 Firefox 和 Safari。",
@@ -441,7 +468,7 @@ document.querySelectorAll("#langs button").forEach(b => b.onclick = () => { L = 
 applyLang();
 log("Googlebook OS installer for Xiaomi Pad 5 (nabu)");
 log(navigator.userAgent);
-if (!("usb" in navigator)) { $("unsupported").hidden = false; for (let i = 1; i <= 4; i++) $("c" + i).hidden = true; log("WebUSB not available", "e"); }
+if (!("usb" in navigator)) { $("unsupported").hidden = false; for (let i = 1; i <= 5; i++) $("c" + i).hidden = true; log("WebUSB not available", "e"); }
 else log("WebUSB available", "o");
 
 $("agree").onchange = e => activate(e.target.checked ? 2 : 1);
@@ -471,6 +498,77 @@ $("install").onclick = async () => {
     $("finished").hidden = false; $("finished").scrollIntoView({ behavior: "smooth" });
   } catch (err) { setStatus($("progText"), t("stopped")(err.message), "bad"); log("ERROR " + err.message, "e"); $("install").disabled = false; }
   finally { window.onbeforeunload = null; }
+};
+/* ------------------------------------------------------------------ adb via WebUSB (salta configurazione)
+   Il build di debug ha adb senza autenticazione (ro.adb.secure=0): basta CNXN + OPEN "shell:". */
+const ADB_FILTER = [{ classCode: 0xff, subclassCode: 0x42, protocolCode: 0x01 }];
+const A = { CNXN: 0x4e584e43, OPEN: 0x4e45504f, OKAY: 0x59414b4f, WRTE: 0x45545257, CLSE: 0x45534c43, AUTH: 0x48545541 };
+class Adb {
+  constructor(dev) { this.dev = dev; this.localId = 1; }
+  async open() {
+    const d = this.dev; await d.open(); if (!d.configuration) await d.selectConfiguration(1);
+    let found = null;
+    for (const itf of d.configuration.interfaces) for (const alt of itf.alternates)
+      if (alt.interfaceClass === 0xff && alt.interfaceSubclass === 0x42 && alt.interfaceProtocol === 0x01) found = { itf, alt };
+    if (!found) throw new Error("no adb interface");
+    await d.claimInterface(found.itf.interfaceNumber);
+    this.epIn = found.alt.endpoints.find(e => e.direction === "in").endpointNumber;
+    this.epOut = found.alt.endpoints.find(e => e.direction === "out").endpointNumber;
+  }
+  async send(cmd, a0, a1, data) {
+    const body = data ? (typeof data === "string" ? new TextEncoder().encode(data) : data) : new Uint8Array(0);
+    let sum = 0; for (const b of body) sum = (sum + b) >>> 0;
+    const h = new DataView(new ArrayBuffer(24));
+    [cmd, a0, a1, body.length, sum, (cmd ^ 0xffffffff) >>> 0].forEach((v, i) => h.setUint32(i * 4, v >>> 0, true));
+    await this.dev.transferOut(this.epOut, h.buffer);
+    if (body.length) await this.dev.transferOut(this.epOut, body);
+  }
+  async recv() {
+    const r = await this.dev.transferIn(this.epIn, 24); const h = r.data;
+    const m = { cmd: h.getUint32(0, true), a0: h.getUint32(4, true), a1: h.getUint32(8, true), len: h.getUint32(12, true), data: new Uint8Array(0) };
+    if (m.len) { const chunks = []; let got = 0;
+      while (got < m.len) { const d = await this.dev.transferIn(this.epIn, m.len - got); chunks.push(new Uint8Array(d.data.buffer)); got += d.data.byteLength; }
+      m.data = new Uint8Array(got); let o = 0; for (const c of chunks) { m.data.set(c, o); o += c.length; } }
+    return m;
+  }
+  async connect() {
+    await this.send(A.CNXN, 0x01000000, 256 * 1024, "host::gbos-installer\0");
+    for (let i = 0; i < 5; i++) { const m = await this.recv();
+      if (m.cmd === A.CNXN) { log("adb: " + new TextDecoder().decode(m.data).replace(/\0/g, ""), "o"); return; }
+      if (m.cmd === A.AUTH) throw new Error("adb requires authorization"); }
+    throw new Error("no adb answer");
+  }
+  async shell(cmd) {
+    const id = ++this.localId; let out = "", remote = 0;
+    log("$ adb shell " + cmd, "c");
+    await this.send(A.OPEN, id, 0, "shell:" + cmd + "\0");
+    for (;;) { const m = await this.recv();
+      if (m.cmd === A.OKAY) { remote = m.a0; continue; }
+      if (m.cmd === A.WRTE) { out += new TextDecoder().decode(m.data); await this.send(A.OKAY, id, m.a0); continue; }
+      if (m.cmd === A.CLSE) { if (remote) await this.send(A.CLSE, id, remote); break; } }
+    if (out.trim()) log("  " + out.trim().split("\n").join("\n  "));
+    return out.trim();
+  }
+}
+$("skip").onclick = async () => {
+  setStatus($("skipStatus"), "");
+  let adb = null;
+  try {
+    adb = new Adb(await navigator.usb.requestDevice({ filters: ADB_FILTER }));
+    await adb.open(); await adb.connect();
+    const user = (await adb.shell("am get-current-user")).replace(/\D/g, "") || "10";
+    await adb.shell("settings put global device_provisioned 1");
+    await adb.shell("settings put --user 0 secure user_setup_complete 1");
+    await adb.shell(`settings put --user ${user} secure user_setup_complete 1`);
+    await adb.shell(`settings put --user ${user} secure tv_user_setup_complete 1`);
+    for (const p of ["com.google.android.setupwizard", "com.google.android.desktop.setupwizard"])
+      await adb.shell(`pm disable-user --user ${user} ${p}`);
+    await adb.shell(`am start --user ${user} -a android.intent.action.MAIN -c android.intent.category.HOME`);
+    setStatus($("skipStatus"), t("skDone"), "ok"); log("setup skipped", "o");
+  } catch (err) {
+    if (err.name === "NotFoundError") return;
+    setStatus($("skipStatus"), t("skNoAdb") + " (" + err.message + ")", "bad"); log("ERROR " + err.message, "e");
+  } finally { if (adb) try { await adb.dev.close(); } catch (e) {} }
 };
 $("copyLog").onclick = () => navigator.clipboard && navigator.clipboard.writeText(logEl.textContent);
 </script>

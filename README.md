@@ -21,7 +21,7 @@ mainline display, touch, Wi-Fi and audio, **Turnip** (Mesa) for the Adreno 640 G
 | Speakers (basic) | |
 | Keyboard cover, buttons, lid sensor | |
 | Battery gauge + safe charging (SMB5, 4.40 V cap) | |
-| "Device helper" app: pen notifications, Rotate and Flashlight quick tiles, default wallpaper | |
+| "Device helper" app: pen notifications, Rotate and Flashlight quick tiles | |
 | Custom boot animation, Xiaomi Pad 5 device info | |
 
 ## Installing

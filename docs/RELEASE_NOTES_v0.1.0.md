@@ -25,7 +25,7 @@ Requirements: **unlocked bootloader**, battery above 50%. A clean install **eras
 - **Safe battery charging** with a real fuel gauge: SMB5 charger driver with the correct PM8150B register
   scaling, float voltage capped at **4.40 V**.
 - **Device helper** system app: pen status notifications, **Rotate** and **Flashlight** quick-settings tiles,
-  remembered rotation, default **Spark** wallpaper (light/dark).
+  remembered rotation.
 - **Custom boot animation** in the original Googlebook style and **Xiaomi Pad 5** in *Settings › About*.
 - **New web installer** (`installer.html`): step by step, English / Italiano / 中文, live installation log,
   clean install or update keeping your data. Runs in Chrome/Edge over WebUSB — no tools to install.

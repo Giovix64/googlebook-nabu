@@ -37,13 +37,6 @@ public class PenService extends Service {
                 .setSmallIcon(R.drawable.ic_pen).setContentTitle("Pen monitor")
                 .setContentText("Watching the stylus dock").setOngoing(true).build());
         h.post(poll);
-        Wallpaper.initIfNeeded(this);
-    }
-
-    @Override
-    public void onConfigurationChanged(android.content.res.Configuration c) {
-        super.onConfigurationChanged(c);
-        Wallpaper.onThemeChanged(this);
     }
 
     private final Runnable poll = new Runnable() {
