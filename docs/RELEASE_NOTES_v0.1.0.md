@@ -5,11 +5,12 @@ The first public release of the port of **Googlebook OS** (Google's Android 17 d
 acceleration.
 
 ### 📥 How to install
-1. Download **all the files** below into one folder: `installer.html`, `manifest.json`, `boot.img`,
-   `vendor_boot.img` and `super.img.000` … `super.img.008` (≈3.7 GB).
-2. Open **`installer.html`** with Google Chrome or Microsoft Edge on a computer.
-3. Follow the steps: choose the download folder (files are verified with SHA-256), put the tablet in
-   FASTBOOT (Volume Down + Power), connect it and press **Install**. The full log is shown live.
+1. Download **both** `googlebook-nabu-v0.1.0-part1.zip` and `googlebook-nabu-v0.1.0-part2.zip` (≈3.7 GB;
+   GitHub allows max 2 GB per file).
+2. **Extract both into the same place**: you get one folder `googlebook-nabu-v0.1.0` with all the files.
+3. Open **`installer.html`** from that folder with Google Chrome or Microsoft Edge.
+4. Follow the steps: choose the `googlebook-nabu-v0.1.0` folder (files are verified with SHA-256), put the
+   tablet in FASTBOOT (Volume Down + Power), connect it and press **Install**. The full log is shown live.
 
 Requirements: **unlocked bootloader**, battery above 50%. A clean install **erases all data**; choose
 *Update* to keep it when the tablet already runs this port.

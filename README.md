@@ -26,8 +26,9 @@ mainline display, touch, Wi-Fi and audio, **Turnip** (Mesa) for the Adreno 640 G
 
 ## Installing
 
-Download all the files of the [latest release](https://github.com/Giovix64/googlebook-nabu/releases/latest)
-into one folder and open **`installer.html`** in Google Chrome or Microsoft Edge: a step-by-step web installer
+Download **both zip files** of the [latest release](https://github.com/Giovix64/googlebook-nabu/releases/latest)
+(part1 + part2), extract them into the same place and open **`installer.html`** from the
+`googlebook-nabu-v0.1.0` folder in Google Chrome or Microsoft Edge: a step-by-step web installer
 (English, Italiano, 中文) that verifies the files, flashes the tablet over WebUSB and shows the full
 installation log. Requirements: unlocked bootloader, battery above 50%.
 
@@ -74,8 +75,8 @@ Wi-Fi e audio mainline, **Turnip** (Mesa) per la GPU Adreno 640.
 Progetto amatoriale e sperimentale di **Giovix64**, realizzato con l'aiuto di un assistente IA. Nessuna
 affiliazione con Google, Dell o Xiaomi.
 
-**Installazione:** scarica tutti i file dell'[ultima release](https://github.com/Giovix64/googlebook-nabu/releases/latest)
-nella stessa cartella e apri **`installer.html`** con Chrome o Edge: guida passo passo (inglese, italiano,
+**Installazione:** scarica **entrambi gli zip** dell'[ultima release](https://github.com/Giovix64/googlebook-nabu/releases/latest)
+(part1 + part2), estraili nello stesso posto e apri **`installer.html`** dalla cartella `googlebook-nabu-v0.1.0` con Chrome o Edge: guida passo passo (inglese, italiano,
 cinese), verifica i file e mostra il log completo dell'installazione. Requisiti: bootloader sbloccato,
 batteria oltre il 50%. Il diario di sviluppo completo è in
 `docs/DEVLOG-it.md`.
@@ -89,6 +90,6 @@ batteria oltre il 50%. Il diario di sviluppo completo è in
 以及用于 Adreno 640 GPU 的 **Turnip**（Mesa）。
 由 **Giovix64** 开发的业余实验项目，在 AI 助手的帮助下完成。与 Google、Dell 或小米无关。
 
-**安装：** 将[最新发布](https://github.com/Giovix64/googlebook-nabu/releases/latest)中的所有文件下载到同一个文件夹，
-使用 Chrome 或 Edge 打开 **`installer.html`**：按步骤操作（英语、意大利语、中文），校验文件并显示完整的安装日志。
+**安装：** 下载[最新发布](https://github.com/Giovix64/googlebook-nabu/releases/latest)中的 **两个 zip 文件**（part1 + part2），
+解压到同一位置，然后用 Chrome 或 Edge 打开 `googlebook-nabu-v0.1.0` 文件夹中的 **`installer.html`**：按步骤操作（英语、意大利语、中文），校验文件并显示完整的安装日志。
 要求：Bootloader 已解锁，电量高于 50%。
