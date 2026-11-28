@@ -55,4 +55,4 @@ rsync -e "${SSH[*]}" --progress -t "$REL/installer.html" "$I/manifest.json" "$I"
   "$R:$SB_DIR/$VER/"
 # il puntatore va per ultimo: i tablet vedono la versione solo quando tutti i file sono già al loro posto
 rsync -e "${SSH[*]}" -t "$OUT/latest.json" "$OUT/latest.json.sig" "$R:$SB_DIR/"
-echo "== pubblicato: $SB_READ_URL/$SB_DIR/latest.json -> $VER"
+echo "== pubblicato: $SB_READ_URL/latest.json -> $VER   (il sotto-account ha come base la cartella $SB_DIR)"
