@@ -1,0 +1,53 @@
+From e29e6a4e77e294a6b570c98d820dd40e32fd4b26 Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Sat, 28 Nov 2026 05:05:54 +0100
+Subject: [PATCH 28/42] nabu: i2c-qcom-geni: timeout proporzionale alla
+ lunghezza del messaggio
+
+---
+ drivers/i2c/busses/i2c-qcom-geni.c | 15 +++++++++++++--
+ 1 file changed, 13 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/i2c/busses/i2c-qcom-geni.c b/drivers/i2c/busses/i2c-qcom-geni.c
+index 3105b19da..061641ae0 100644
+--- a/drivers/i2c/busses/i2c-qcom-geni.c
++++ b/drivers/i2c/busses/i2c-qcom-geni.c
+@@ -402,6 +402,17 @@ static void geni_i2c_tx_msg_cleanup(struct geni_i2c_dev *gi2c,
+ 	}
+ }
+ 
++/*
++ * gbos-nabu: timeout proporzionale alla lunghezza (9 bit per byte alla frequenza del bus, x2 di margine)
++ * oltre al secondo fisso: senza DMA i messaggi lunghi (firmware CS35L41, ~20 KB) superano 1 s.
++ */
++static unsigned long geni_i2c_xfer_timeout(struct geni_i2c_dev *gi2c, size_t len)
++{
++	u32 freq = gi2c->clk_freq_out ? gi2c->clk_freq_out : 100000;
++
++	return XFER_TIMEOUT + msecs_to_jiffies(div_u64((u64)len * 9 * 1000 * 2, freq));
++}
++
+ static int geni_i2c_rx_one_msg(struct geni_i2c_dev *gi2c, struct i2c_msg *msg,
+ 				u32 m_param)
+ {
+@@ -432,7 +443,7 @@ static int geni_i2c_rx_one_msg(struct geni_i2c_dev *gi2c, struct i2c_msg *msg,
+ 	}
+ 
+ 	cur = gi2c->cur;
+-	time_left = wait_for_completion_timeout(&gi2c->done, XFER_TIMEOUT);
++	time_left = wait_for_completion_timeout(&gi2c->done, geni_i2c_xfer_timeout(gi2c, len));
+ 	if (!time_left)
+ 		geni_i2c_abort_xfer(gi2c);
+ 
+@@ -474,7 +485,7 @@ static int geni_i2c_tx_one_msg(struct geni_i2c_dev *gi2c, struct i2c_msg *msg,
+ 		writel_relaxed(1, se->base + SE_GENI_TX_WATERMARK_REG);
+ 
+ 	cur = gi2c->cur;
+-	time_left = wait_for_completion_timeout(&gi2c->done, XFER_TIMEOUT);
++	time_left = wait_for_completion_timeout(&gi2c->done, geni_i2c_xfer_timeout(gi2c, len));
+ 	if (!time_left)
+ 		geni_i2c_abort_xfer(gi2c);
+ 
+-- 
+2.56.1
+

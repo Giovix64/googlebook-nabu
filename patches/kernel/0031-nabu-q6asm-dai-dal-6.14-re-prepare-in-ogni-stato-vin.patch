@@ -1,0 +1,49 @@
+From 151ee89e94b60b3dfee5d17c7a0d6c80cddd2995 Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Sat, 28 Nov 2026 05:26:07 +0100
+Subject: [PATCH 31/42] nabu: q6asm-dai dal 6.14 (re-prepare in ogni stato,
+ vincoli periodo in byte)
+
+---
+ sound/soc/qcom/qdsp6/q6asm-dai.c | 7 +++----
+ 1 file changed, 3 insertions(+), 4 deletions(-)
+
+diff --git a/sound/soc/qcom/qdsp6/q6asm-dai.c b/sound/soc/qcom/qdsp6/q6asm-dai.c
+index 9f1c5e267..a400c9a31 100644
+--- a/sound/soc/qcom/qdsp6/q6asm-dai.c
++++ b/sound/soc/qcom/qdsp6/q6asm-dai.c
+@@ -232,14 +232,13 @@ static int q6asm_dai_prepare(struct snd_soc_component *component,
+ 	prtd->pcm_count = snd_pcm_lib_period_bytes(substream);
+ 	prtd->pcm_irq_pos = 0;
+ 	/* rate and channels are sent to audio driver */
+-	if (prtd->state == Q6ASM_STREAM_RUNNING) {
++	if (prtd->state) {
+ 		/* clear the previous setup if any  */
+ 		q6asm_cmd(prtd->audio_client, prtd->stream_id, CMD_CLOSE);
+ 		q6asm_unmap_memory_regions(substream->stream,
+ 					   prtd->audio_client);
+ 		q6routing_stream_close(soc_prtd->dai_link->id,
+ 					 substream->stream);
+-		prtd->state = Q6ASM_STREAM_STOPPED;
+ 	}
+ 
+ 	ret = q6asm_map_memory_regions(substream->stream, prtd->audio_client,
+@@ -403,13 +402,13 @@ static int q6asm_dai_open(struct snd_soc_component *component,
+ 	}
+ 
+ 	ret = snd_pcm_hw_constraint_step(runtime, 0,
+-		SNDRV_PCM_HW_PARAM_PERIOD_SIZE, 480);
++		SNDRV_PCM_HW_PARAM_PERIOD_BYTES, 32);
+ 	if (ret < 0) {
+ 		dev_err(dev, "constraint for period bytes step ret = %d\n",
+ 								ret);
+ 	}
+ 	ret = snd_pcm_hw_constraint_step(runtime, 0,
+-		SNDRV_PCM_HW_PARAM_BUFFER_SIZE, 480);
++		SNDRV_PCM_HW_PARAM_BUFFER_BYTES, 32);
+ 	if (ret < 0) {
+ 		dev_err(dev, "constraint for buffer bytes step ret = %d\n",
+ 								ret);
+-- 
+2.56.1
+

@@ -1,0 +1,12 @@
+# meson cross file: Android arm64 (API 34) con l'NDK r27c
+[binaries]
+c = '/home/gio/Android/GoogleBookOS-NABU/work/toolchain/android-ndk-r27c/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android34-clang'
+cpp = '/home/gio/Android/GoogleBookOS-NABU/work/toolchain/android-ndk-r27c/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android34-clang++'
+ar = '/home/gio/Android/GoogleBookOS-NABU/work/toolchain/android-ndk-r27c/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar'
+strip = '/home/gio/Android/GoogleBookOS-NABU/work/toolchain/android-ndk-r27c/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip'
+
+[host_machine]
+system = 'android'
+cpu_family = 'aarch64'
+cpu = 'armv8'
+endian = 'little'

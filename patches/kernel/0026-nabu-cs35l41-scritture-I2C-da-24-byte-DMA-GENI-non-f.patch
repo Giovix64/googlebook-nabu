@@ -1,0 +1,32 @@
+From ce1a13fcb8d8b2a64b707e14a2a6a75ba244ec9d Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Sat, 28 Nov 2026 04:51:02 +0100
+Subject: [PATCH 26/42] nabu: cs35l41: scritture I2C da 24 byte (DMA GENI non
+ funzionante)
+
+---
+ sound/soc/codecs/cs35l41-lib.c | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/sound/soc/codecs/cs35l41-lib.c b/sound/soc/codecs/cs35l41-lib.c
+index d8ecd0f3f..804adb5d6 100644
+--- a/sound/soc/codecs/cs35l41-lib.c
++++ b/sound/soc/codecs/cs35l41-lib.c
+@@ -748,10 +748,11 @@ struct regmap_config cs35l41_regmap_i2c = {
+ 	.precious_reg = cs35l41_precious_reg,
+ 	.cache_type = REGCACHE_MAPLE,
+ 	/*
+-	 * gbos-nabu: il firmware DSP viene scritto in blocchi fino a ~20 KB; su I2C a 100 kHz servono ~1,8 s,
+-	 * oltre il timeout di 1 s del controller Qualcomm GENI (-ETIMEDOUT). A pezzi da 4 KB (~0,4 s) passa.
++	 * gbos-nabu: sul nabu il controller I2C GENI va in DMA per messaggi >= 32 byte e la DMA di questo
++	 * bus non funziona ("Timeout resetting TX_FSM"): il firmware DSP non si caricava. Blocchi da 24 byte
++	 * di dati (+4 di indirizzo = 28) restano in modalità FIFO.
+ 	 */
+-	.max_raw_write = 4096,
++	.max_raw_write = 24,
+ };
+ EXPORT_SYMBOL_GPL(cs35l41_regmap_i2c);
+ 
+-- 
+2.56.1
+

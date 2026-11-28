@@ -1,0 +1,53 @@
+From 874d6eb136d414a150d43a985e4ec197bdeb9311 Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Sat, 28 Nov 2026 09:54:51 +0100
+Subject: [PATCH 40/42] Revert "nabu: pen-dock sui GPIO 50/70/169/171 attivi
+ alti (misurati)"
+
+This reverts commit be453b08ea3cec907385ee251ff3e1ba1fd054b6.
+---
+ .../boot/dts/qcom/sm8150-xiaomi-nabu.dts      | 20 +++----------------
+ 1 file changed, 3 insertions(+), 17 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu.dts b/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu.dts
+index c48d605f8..641b01d2a 100644
+--- a/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu.dts
++++ b/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu.dts
+@@ -1227,14 +1227,6 @@ pm8150b_charger: charger@1000 {
+ 
+ /* Penna: aggancio magnetico (sensori hall) e ricarica wireless IDT P9418 (da linux-nabu sm8150/7.3) */
+ &tlmm {
+-	pen_hall_default: pen-hall-default-state {
+-		pins = "gpio50", "gpio70", "gpio169", "gpio171";
+-		function = "gpio";
+-		drive-strength = <2>;
+-		bias-pull-down;
+-		input-enable;
+-	};
+-
+ 	idt_int_active: idt_int_active {
+ 		/* active state */
+ 		mux {
+@@ -1430,16 +1422,10 @@ config {
+ / {
+ 	pen-dock {
+ 		compatible = "xiaomi,pen-dock";
+-		/*
+-		 * gbos-nabu: su questo Pad 5 i sensori della penna sono i GPIO 50, 70, 169, 171, alti con la
+-		 * penna agganciata (misurato confrontando /sys/kernel/debug/gpio); non 101/134 attivi bassi.
+-		 */
+-		pen-dock-gpios = <&tlmm 50 GPIO_ACTIVE_HIGH>,
+-				 <&tlmm 70 GPIO_ACTIVE_HIGH>,
+-				 <&tlmm 169 GPIO_ACTIVE_HIGH>,
+-				 <&tlmm 171 GPIO_ACTIVE_HIGH>;
++		pen-dock-gpios = <&tlmm 101 GPIO_ACTIVE_LOW>,
++				 <&tlmm 134 GPIO_ACTIVE_LOW>;
+ 		pinctrl-names = "default";
+-		pinctrl-0 = <&pen_hall_default>;
++		pinctrl-0 = <&hall_intr3_active &hall_intr4_active>;
+ 		wakeup-source;
+ 	};
+ };
+-- 
+2.56.1
+

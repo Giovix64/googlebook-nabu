@@ -1,0 +1,27 @@
+From 77f026b90885a00f135b7fc9661c067d267350ca Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Sat, 28 Nov 2026 06:09:14 +0100
+Subject: [PATCH 39/42] nabu: idtp9418: attese di ping/ricarica a 5 s
+
+---
+ drivers/power/supply/idtp9418.h | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/power/supply/idtp9418.h b/drivers/power/supply/idtp9418.h
+index babc57327..93467147a 100644
+--- a/drivers/power/supply/idtp9418.h
++++ b/drivers/power/supply/idtp9418.h
+@@ -209,8 +209,8 @@
+ 
+ #define SEND_DEVICE_AUTH BIT(2)
+ 
+-#define REVERSE_DPING_CHECK_DELAY_MS 1000
+-#define REVERSE_CHG_CHECK_DELAY_MS 1000
++#define REVERSE_DPING_CHECK_DELAY_MS 5000 /* gbos-nabu: 1 s troppo poco per la penna */
++#define REVERSE_CHG_CHECK_DELAY_MS 5000
+ #define CHARGE_MONITOR_INTERVAL (2 * HZ)
+ #define IDTP9418_STATE_ATTACHING 1
+ #define IDTP9418_STATE_COMPLETE  2
+-- 
+2.56.1
+

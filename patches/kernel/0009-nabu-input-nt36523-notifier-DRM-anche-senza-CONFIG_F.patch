@@ -1,0 +1,26 @@
+From 2a29810f86259c96efb0c7c4f9468a9945cffcef Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Fri, 27 Nov 2026 15:42:15 +0100
+Subject: [PATCH 09/42] nabu: input: nt36523: notifier DRM anche senza
+ CONFIG_FB (GKI)
+
+---
+ drivers/input/touchscreen/nt36523/nt36xxx.h | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/input/touchscreen/nt36523/nt36xxx.h b/drivers/input/touchscreen/nt36523/nt36xxx.h
+index 530d36613..22d5793b7 100644
+--- a/drivers/input/touchscreen/nt36523/nt36xxx.h
++++ b/drivers/input/touchscreen/nt36523/nt36xxx.h
+@@ -121,7 +121,7 @@ struct nvt_ts_data {
+ 	struct notifier_block pen_charge_state_notifier;
+ 	uint16_t addr;
+ 	int8_t phys[32];
+-#if defined(CONFIG_FB)
++#if defined(CONFIG_FB) || defined(CONFIG_DRM)
+ #ifdef CONFIG_DRM
+ 	struct notifier_block drm_notif;
+ #else
+-- 
+2.56.1
+

@@ -1,0 +1,36 @@
+From def5eff8fe500028bfe7831dceaf676f0f0d2cfc Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Sat, 28 Nov 2026 05:47:30 +0100
+Subject: [PATCH 35/42] nabu: idtp9418: alarm_start_relative (6.12)
+
+---
+ drivers/power/supply/idtp9418.c | 6 ++----
+ 1 file changed, 2 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/power/supply/idtp9418.c b/drivers/power/supply/idtp9418.c
+index aebcba658..4a2204945 100644
+--- a/drivers/power/supply/idtp9418.c
++++ b/drivers/power/supply/idtp9418.c
+@@ -355,8 +355,7 @@ static void idtp9418_hall_irq_work(struct work_struct *work)
+ 	idtp9418_set_reverse_gpio(di, true);
+ 	idtp9418_reverse_charge_enable(di);
+ 	idtp9418_push_event(di, IDTP9418_STATE_ATTACHING);
+-	alarm_start_timer(&di->reverse_dping_alarm,
+-			  ms_to_ktime(REVERSE_DPING_CHECK_DELAY_MS), true);
++	alarm_start_relative(&di->reverse_dping_alarm, ms_to_ktime(REVERSE_DPING_CHECK_DELAY_MS));
+ out:
+ 	pm_relax(di->dev);
+ }
+@@ -433,8 +432,7 @@ static void idtp9418_irq_work(struct work_struct *work)
+ 	}
+ 
+ 	if (int_val & INT_START_DPING) {
+-		alarm_start_timer(&di->reverse_chg_alarm,
+-				  ms_to_ktime(REVERSE_CHG_CHECK_DELAY_MS), true);
++		alarm_start_relative(&di->reverse_chg_alarm, ms_to_ktime(REVERSE_CHG_CHECK_DELAY_MS));
+ 		alarm_cancel(&di->reverse_dping_alarm);
+ 	}
+ 
+-- 
+2.56.1
+

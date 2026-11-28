@@ -1,0 +1,25 @@
+From db257e662df51a34c4da9af2ea1ff3b9d7cffedf Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Fri, 27 Nov 2026 15:31:09 +0100
+Subject: [PATCH 05/42] nabu: firmware: qcom: scm: abilita QSEECOM su
+ xiaomi,nabu
+
+---
+ drivers/firmware/qcom/qcom_scm.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/drivers/firmware/qcom/qcom_scm.c b/drivers/firmware/qcom/qcom_scm.c
+index 1da16bc79..a345eab31 100644
+--- a/drivers/firmware/qcom/qcom_scm.c
++++ b/drivers/firmware/qcom/qcom_scm.c
+@@ -1755,6 +1755,7 @@ static const struct of_device_id qcom_scm_qseecom_allowlist[] __maybe_unused = {
+ 	{ .compatible = "qcom,sc8180x-primus" },
+ 	{ .compatible = "qcom,x1e80100-crd" },
+ 	{ .compatible = "qcom,x1e80100-qcp" },
++	{ .compatible = "xiaomi,nabu" },
+ 	{ }
+ };
+ 
+-- 
+2.56.1
+

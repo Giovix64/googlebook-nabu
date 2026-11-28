@@ -1,0 +1,284 @@
+From 2ad5b57c252272a1ac9cfc87223bded6b7afdfb3 Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Fri, 27 Nov 2026 15:41:30 +0100
+Subject: [PATCH 08/42] nabu: drm: notifier Xiaomi come modulo + dsi_manager di
+ nabu (trigger su DSI_1)
+
+---
+ drivers/gpu/drm/Kconfig                   |  5 ++
+ drivers/gpu/drm/Makefile                  |  1 +
+ drivers/gpu/drm/drm_notifier.c            | 62 +++++++++++++++++++++++
+ drivers/gpu/drm/msm/Kconfig               |  1 +
+ drivers/gpu/drm/msm/dsi/dsi_manager.c     | 33 +++++++-----
+ drivers/input/touchscreen/nt36523/Kconfig |  1 +
+ include/drm/drm_notifier.h                | 37 ++++++++++++++
+ 7 files changed, 128 insertions(+), 12 deletions(-)
+ create mode 100644 drivers/gpu/drm/drm_notifier.c
+ create mode 100644 include/drm/drm_notifier.h
+
+diff --git a/drivers/gpu/drm/Kconfig b/drivers/gpu/drm/Kconfig
+index 0dd0d996e..b7dba0013 100644
+--- a/drivers/gpu/drm/Kconfig
++++ b/drivers/gpu/drm/Kconfig
+@@ -40,6 +40,11 @@ config DRM_MIPI_DSI
+ 	bool
+ 	depends on DRM
+ 
++config DRM_MI_NOTIFIER
++	tristate "Xiaomi DRM blank notifier (Xiaomi Pad 5)"
++	help
++	  Catena di notifiche pannello acceso/spento usata dal touch NT36523 di nabu.
++
+ config DRM_DEBUG_MM
+ 	bool "Insert extra checks and debug info into the DRM range managers"
+ 	default n
+diff --git a/drivers/gpu/drm/Makefile b/drivers/gpu/drm/Makefile
+index f4a5edf74..91f2cceba 100644
+--- a/drivers/gpu/drm/Makefile
++++ b/drivers/gpu/drm/Makefile
+@@ -225,3 +225,4 @@ obj-y			+= solomon/
+ obj-$(CONFIG_DRM_SPRD) += sprd/
+ obj-$(CONFIG_DRM_LOONGSON) += loongson/
+ obj-$(CONFIG_DRM_POWERVR) += imagination/
++obj-$(CONFIG_DRM_MI_NOTIFIER) += drm_notifier.o
+diff --git a/drivers/gpu/drm/drm_notifier.c b/drivers/gpu/drm/drm_notifier.c
+new file mode 100644
+index 000000000..c8f477922
+--- /dev/null
++++ b/drivers/gpu/drm/drm_notifier.c
+@@ -0,0 +1,62 @@
++/*
++ * Copyright (c) 2019, The Linux Foundation. All rights reserved.
++ * Copyright (C) 2021 XiaoMi, Inc.
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 2 and
++ * only version 2 as published by the Free Software Foundation.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ */
++
++#include <linux/module.h>
++#include <linux/notifier.h>
++#include <drm/drm_notifier.h>
++
++static BLOCKING_NOTIFIER_HEAD(mi_drm_notifier_list);
++
++/**
++ * mi_drm_register_client - register a client notifier
++ * @nb: notifier block to callback on events
++ *
++ * This function registers a notifier callback function
++ * to msm_drm_notifier_list, which would be called when
++ * received unblank/power down event.
++ */
++int mi_drm_register_client(struct notifier_block *nb)
++{
++	return blocking_notifier_chain_register(&mi_drm_notifier_list, nb);
++}
++EXPORT_SYMBOL(mi_drm_register_client);
++
++/**
++ * mi_drm_unregister_client - unregister a client notifier
++ * @nb: notifier block to callback on events
++ *
++ * This function unregisters the callback function from
++ * msm_drm_notifier_list.
++ */
++int mi_drm_unregister_client(struct notifier_block *nb)
++{
++	return blocking_notifier_chain_unregister(&mi_drm_notifier_list, nb);
++}
++EXPORT_SYMBOL(mi_drm_unregister_client);
++
++/**
++ * mi_drm_notifier_call_chain - notify clients of drm_events
++ * @val: event MSM_DRM_EARLY_EVENT_BLANK or MSM_DRM_EVENT_BLANK
++ * @v: notifier data, inculde display id and display blank
++ *     event(unblank or power down).
++ */
++int mi_drm_notifier_call_chain(unsigned long val, void *v)
++{
++	return blocking_notifier_call_chain(&mi_drm_notifier_list, val, v);
++}
++EXPORT_SYMBOL(mi_drm_notifier_call_chain);
++
++MODULE_DESCRIPTION("Xiaomi DRM blank notifier (nabu)");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/gpu/drm/msm/Kconfig b/drivers/gpu/drm/msm/Kconfig
+index 90c68106b..4fb3f0adf 100644
+--- a/drivers/gpu/drm/msm/Kconfig
++++ b/drivers/gpu/drm/msm/Kconfig
+@@ -2,6 +2,7 @@
+ 
+ config DRM_MSM
+ 	tristate "MSM DRM"
++	select DRM_MI_NOTIFIER
+ 	depends on DRM
+ 	depends on ARCH_QCOM || SOC_IMX5 || COMPILE_TEST
+ 	depends on COMMON_CLK
+diff --git a/drivers/gpu/drm/msm/dsi/dsi_manager.c b/drivers/gpu/drm/msm/dsi/dsi_manager.c
+index 4fabb0134..892f882f7 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi_manager.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_manager.c
+@@ -7,6 +7,7 @@
+ 
+ #include "msm_kms.h"
+ #include "dsi.h"
++#include "drm/drm_notifier.h"
+ 
+ #define DSI_CLOCK_MASTER	DSI_0
+ #define DSI_CLOCK_SLAVE		DSI_1
+@@ -283,6 +284,7 @@ static void dsi_mgr_bridge_pre_enable(struct drm_bridge *bridge)
+ 	struct mipi_dsi_host *host = msm_dsi->host;
+ 	bool is_bonded_dsi = IS_BONDED_DSI();
+ 	int ret;
++	enum drm_notifier_data notifier_data;
+ 
+ 	DBG("id=%d", id);
+ 
+@@ -296,6 +298,9 @@ static void dsi_mgr_bridge_pre_enable(struct drm_bridge *bridge)
+ 		return;
+ 	}
+ 
++	notifier_data = MI_DRM_BLANK_UNBLANK;
++	mi_drm_notifier_call_chain(MI_DRM_EVENT_BLANK, &notifier_data);
++
+ 	ret = msm_dsi_host_enable(host);
+ 	if (ret) {
+ 		pr_err("%s: enable host %d failed, %d\n", __func__, id, ret);
+@@ -339,9 +344,13 @@ static void dsi_mgr_bridge_post_disable(struct drm_bridge *bridge)
+ 	struct mipi_dsi_host *host = msm_dsi->host;
+ 	bool is_bonded_dsi = IS_BONDED_DSI();
+ 	int ret;
++	enum drm_notifier_data notifier_data;
+ 
+ 	DBG("id=%d", id);
+ 
++	notifier_data = MI_DRM_BLANK_POWERDOWN;
++	mi_drm_notifier_call_chain(MI_DRM_EARLY_EVENT_BLANK, &notifier_data);
++
+ 	/*
+ 	 * Do nothing with the host if it is slave-DSI in case of bonded DSI.
+ 	 * It is safe to call dsi_mgr_phy_disable() here because a single PHY
+@@ -495,7 +504,7 @@ int msm_dsi_manager_connector_init(struct msm_dsi *msm_dsi,
+ int msm_dsi_manager_cmd_xfer(int id, const struct mipi_dsi_msg *msg)
+ {
+ 	struct msm_dsi *msm_dsi = dsi_mgr_get_dsi(id);
+-	struct msm_dsi *msm_dsi0 = dsi_mgr_get_dsi(DSI_0);
++	struct msm_dsi *msm_dsi1 = dsi_mgr_get_dsi(DSI_1);
+ 	struct mipi_dsi_host *host = msm_dsi->host;
+ 	bool is_read = (msg->rx_buf && msg->rx_len);
+ 	bool need_sync = (IS_SYNC_NEEDED() && !is_read);
+@@ -506,14 +515,14 @@ int msm_dsi_manager_cmd_xfer(int id, const struct mipi_dsi_msg *msg)
+ 
+ 	/* In bonded master case, panel requires the same commands sent to
+ 	 * both DSI links. Host issues the command trigger to both links
+-	 * when DSI_1 calls the cmd transfer function, no matter it happens
+-	 * before or after DSI_0 cmd transfer.
++	 * when DSI_0 calls the cmd transfer function, no matter it happens
++	 * before or after DSI_1 cmd transfer.
+ 	 */
+-	if (need_sync && (id == DSI_0))
++	if (need_sync && (id == DSI_1))
+ 		return is_read ? msg->rx_len : msg->tx_len;
+ 
+-	if (need_sync && msm_dsi0) {
+-		ret = msm_dsi_host_xfer_prepare(msm_dsi0->host, msg);
++	if (need_sync && msm_dsi1) {
++		ret = msm_dsi_host_xfer_prepare(msm_dsi1->host, msg);
+ 		if (ret) {
+ 			pr_err("%s: failed to prepare non-trigger host, %d\n",
+ 				__func__, ret);
+@@ -532,8 +541,8 @@ int msm_dsi_manager_cmd_xfer(int id, const struct mipi_dsi_msg *msg)
+ 	msm_dsi_host_xfer_restore(host, msg);
+ 
+ restore_host0:
+-	if (need_sync && msm_dsi0)
+-		msm_dsi_host_xfer_restore(msm_dsi0->host, msg);
++	if (need_sync && msm_dsi1)
++		msm_dsi_host_xfer_restore(msm_dsi1->host, msg);
+ 
+ 	return ret;
+ }
+@@ -541,14 +550,14 @@ int msm_dsi_manager_cmd_xfer(int id, const struct mipi_dsi_msg *msg)
+ bool msm_dsi_manager_cmd_xfer_trigger(int id, u32 dma_base, u32 len)
+ {
+ 	struct msm_dsi *msm_dsi = dsi_mgr_get_dsi(id);
+-	struct msm_dsi *msm_dsi0 = dsi_mgr_get_dsi(DSI_0);
++	struct msm_dsi *msm_dsi1 = dsi_mgr_get_dsi(DSI_1);
+ 	struct mipi_dsi_host *host = msm_dsi->host;
+ 
+-	if (IS_SYNC_NEEDED() && (id == DSI_0))
++	if (IS_SYNC_NEEDED() && (id == DSI_1))
+ 		return false;
+ 
+-	if (IS_SYNC_NEEDED() && msm_dsi0)
+-		msm_dsi_host_cmd_xfer_commit(msm_dsi0->host, dma_base, len);
++	if (IS_SYNC_NEEDED() && msm_dsi1)
++		msm_dsi_host_cmd_xfer_commit(msm_dsi1->host, dma_base, len);
+ 
+ 	msm_dsi_host_cmd_xfer_commit(host, dma_base, len);
+ 
+diff --git a/drivers/input/touchscreen/nt36523/Kconfig b/drivers/input/touchscreen/nt36523/Kconfig
+index 5f4ef5abf..c66b9b3d4 100644
+--- a/drivers/input/touchscreen/nt36523/Kconfig
++++ b/drivers/input/touchscreen/nt36523/Kconfig
+@@ -3,6 +3,7 @@
+ #
+ config TOUCHSCREEN_NT36523_SPI
+ 	tristate "Novatek NT36523 no flash SPI driver"
++	select DRM_MI_NOTIFIER
+ 	default n
+ 	help
+ 	  Say Y here if you have a Novatek NT36523 no flash touchscreen connected
+diff --git a/include/drm/drm_notifier.h b/include/drm/drm_notifier.h
+new file mode 100644
+index 000000000..fd0e97655
+--- /dev/null
++++ b/include/drm/drm_notifier.h
+@@ -0,0 +1,37 @@
++/*
++ * Copyright (c) 2019, The Linux Foundation. All rights reserved.
++ * Copyright (C) 2021 XiaoMi, Inc.
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 2 and
++ * only version 2 as published by the Free Software Foundation.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ */
++
++#ifndef _DRM_NOTIFIER_H_
++#define _DRM_NOTIFIER_H_
++
++#include <linux/notifier.h>
++
++/* A hardware display blank change occurred */
++#define MI_DRM_EVENT_BLANK              0x01
++/* A hardware display blank early change occurred */
++#define MI_DRM_EARLY_EVENT_BLANK        0x02
++
++enum drm_notifier_data {
++	/* panel: power on */
++	MI_DRM_BLANK_UNBLANK,
++	/* panel: power down */
++	MI_DRM_BLANK_POWERDOWN,
++};
++
++int mi_drm_register_client(struct notifier_block *nb);
++int mi_drm_unregister_client(struct notifier_block *nb);
++int mi_drm_notifier_call_chain(unsigned long val, void *v);
++
++#endif /* _DRM_NOTIFIER_H */
+-- 
+2.56.1
+

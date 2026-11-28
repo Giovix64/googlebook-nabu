@@ -1,0 +1,28 @@
+From e955913d124bce421b557e90e43659b229213cb5 Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Sat, 28 Nov 2026 03:44:52 +0100
+Subject: [PATCH 22/42] nabu: qcom_smbx: API wakeup del 6.12
+
+---
+ drivers/power/supply/qcom_smbx.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/power/supply/qcom_smbx.c b/drivers/power/supply/qcom_smbx.c
+index 95344aa50..ce124b8d8 100644
+--- a/drivers/power/supply/qcom_smbx.c
++++ b/drivers/power/supply/qcom_smbx.c
+@@ -1070,9 +1070,9 @@ static int smb_probe(struct platform_device *pdev)
+ 	if (rc < 0)
+ 		return rc;
+ 
+-	devm_device_init_wakeup(chip->dev);
++	device_init_wakeup(chip->dev, true);	/* 6.12: niente varianti devm */
+ 
+-	rc = devm_pm_set_wake_irq(chip->dev, chip->cable_irq);
++	rc = dev_pm_set_wake_irq(chip->dev, chip->cable_irq);
+ 	if (rc < 0)
+ 		return dev_err_probe(chip->dev, rc, "Couldn't set wake irq\n");
+ 
+-- 
+2.56.1
+

@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Googlebook OS Installer · Xiaomi Pad 5</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&family=Google+Sans+Mono&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0b0d12; --panel: #141821; --panel2: #1b202b; --line: #2a3140; --ink: #eef1f6; --muted: #9aa3b2;
+    --blue: #4c8dff; --cyan: #3ad1e6; --ok: #5fd68a; --warn: #ffbe55; --bad: #ff6b6b;
+    --spark: linear-gradient(90deg, #4c8dff 0%, #3ad1e6 30%, #9be15d 55%, #ffd23f 75%, #ff7a45 100%);
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body { margin: 0; color: var(--ink); background: var(--bg);
+         font: 16px/1.55 "Google Sans", system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .hero { position: relative; min-height: 300px; display: flex; align-items: flex-end;
+          background: #05060a url("assets/spark.jpg") center 35% / cover no-repeat; }
+  .hero::after { content: ""; position: absolute; inset: 0;
+                 background: linear-gradient(180deg, rgba(11,13,18,.15) 0%, rgba(11,13,18,.55) 55%, var(--bg) 100%); }
+  .hero .in { position: relative; z-index: 1; width: 100%; max-width: 1100px; margin: 0 auto; padding: 24px 20px 28px; }
+  .brand { font-size: clamp(2rem, 5vw, 3.2rem); font-weight: 500; letter-spacing: -.02em; margin: 0; }
+  .brand small { display: block; font-size: 1rem; font-weight: 400; color: var(--muted); letter-spacing: 0; margin-top: 4px; }
+  .topbar { position: absolute; top: 16px; right: 20px; z-index: 2; display: flex; gap: 6px;
+            background: rgba(20,24,33,.7); backdrop-filter: blur(8px); border: 1px solid var(--line); border-radius: 999px; padding: 4px; }
+  .topbar button { background: transparent; color: var(--muted); border: 0; border-radius: 999px; padding: 6px 14px; font: inherit; cursor: pointer; }
+  .topbar button.on { background: var(--ink); color: var(--bg); }
+  .grid { max-width: 1100px; margin: 0 auto; padding: 8px 20px 60px; display: grid; gap: 20px;
+          grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); align-items: start; }
+  @media (max-width: 880px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 22px; margin-bottom: 16px; transition: border-color .2s, opacity .2s; }
+  .card h2 { font-size: 1.15rem; font-weight: 500; margin: 0 0 10px; display: flex; align-items: center; gap: 12px; }
+  .num { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: .9rem; font-weight: 700;
+         background: var(--panel2); color: var(--muted); border: 1px solid var(--line); }
+  .card.active { border-color: transparent; background: linear-gradient(var(--panel), var(--panel)) padding-box, var(--spark) border-box; border: 1px solid transparent; }
+  .card.active .num { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .card.done .num { background: var(--ok); color: #06210f; border-color: var(--ok); }
+  .card.locked { opacity: .45; } .card.locked button, .card.locked input { pointer-events: none; }
+  p { margin: 8px 0; } ol { margin: 8px 0; padding-left: 22px; } li { margin: 4px 0; }
+  .muted { color: var(--muted); font-size: .92rem; }
+  button.main { font: inherit; font-weight: 500; border: 0; border-radius: 999px; padding: 12px 24px; cursor: pointer;
+                background: var(--ink); color: var(--bg); transition: transform .1s, opacity .2s; }
+  button.main:hover { transform: translateY(-1px); } button.main:disabled { opacity: .4; cursor: default; transform: none; }
+  button.danger { background: var(--spark); color: #0b0d12; font-weight: 700; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 14px; }
+  .status { font-size: .95rem; color: var(--muted); overflow-wrap: anywhere; }
+  .status.ok { color: var(--ok); } .status.bad { color: var(--bad); } .status.warn { color: var(--warn); }
+  .warn { border: 1px solid rgba(255,107,107,.5); background: rgba(255,107,107,.08); border-radius: 14px; padding: 12px 14px; margin: 12px 0; }
+  .warn strong { color: var(--bad); }
+  label.opt { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px;
+              margin-top: 10px; cursor: pointer; background: var(--panel2); }
+  label.opt input { margin-top: 4px; width: 18px; height: 18px; accent-color: var(--blue); flex: none; }
+  label.opt b { display: block; font-weight: 500; }
+  .bar { height: 10px; border-radius: 999px; background: var(--panel2); overflow: hidden; margin: 14px 0 8px; }
+  .bar > div { height: 100%; width: 0; background: var(--spark); transition: width .25s; }
+  ul.steps { list-style: none; padding: 0; margin: 12px 0 0; }
+  ul.steps li { padding: 6px 0 6px 30px; position: relative; color: var(--muted); }
+  ul.steps li::before { content: ""; position: absolute; left: 6px; top: 13px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--line); }
+  ul.steps li.run { color: var(--ink); } ul.steps li.run::before { border-color: var(--cyan); background: var(--cyan); animation: pulse 1s infinite; }
+  ul.steps li.ok { color: var(--ok); } ul.steps li.ok::before { border-color: var(--ok); background: var(--ok); }
+  ul.steps li.bad { color: var(--bad); } ul.steps li.bad::before { border-color: var(--bad); background: var(--bad); }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .side { position: sticky; top: 16px; }
+  .term { background: #07090d; border: 1px solid var(--line); border-radius: 20px; overflow: hidden; }
+  .term .head { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .dot { width: 11px; height: 11px; border-radius: 50%; } .d1 { background: #ff5f57; } .d2 { background: #febc2e; } .d3 { background: #28c840; }
+  .term .head span { margin-left: 8px; color: var(--muted); font-size: .9rem; flex: 1; }
+  .term .head button { background: transparent; border: 1px solid var(--line); color: var(--muted); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: .8rem; cursor: pointer; }
+  pre#log { margin: 0; padding: 14px 16px; height: 460px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+            font: 12.5px/1.5 "Google Sans Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; color: #b9c3d3; }
+  pre#log .c { color: var(--cyan); } pre#log .o { color: var(--ok); } pre#log .e { color: var(--bad); } pre#log .w { color: var(--warn); }
+  .feat { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; margin-top: 12px; }
+  .feat div { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; font-size: .88rem; color: var(--muted); }
+  .done-card { text-align: center; }
+  .done-card .big { font-size: 1.6rem; font-weight: 500; background: var(--spark); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  code { background: var(--panel2); padding: 1px 6px; border-radius: 6px; font-size: .9em; }
+  input[type=file] { display: none; }
+  footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 0 20px 40px; }
+</style>
+</head>
+<body>
+<div class="hero">
+  <div class="topbar" id="langs">
+    <button data-l="en">English</button><button data-l="it">Italiano</button><button data-l="zh">中文</button>
+  </div>
+  <div class="in">
+    <h1 class="brand">Googlebook<small data-t="subtitle"></small></h1>
+  </div>
+</div>
+
+<div class="grid">
+  <div>
+    <section class="card" id="unsupported" hidden>
+      <h2 data-t="noUsbTitle"></h2>
+      <p data-t="noUsbText"></p>
+    </section>
+
+    <section class="card active" id="c1">
+      <h2><span class="num">1</span><span data-t="s1Title"></span></h2>
+      <ol><li data-t="s1a"></li><li data-t="s1b"></li><li data-t="s1c"></li></ol>
+      <div class="feat" id="feat"></div>
+      <p class="muted" data-t="s1ai"></p>
+      <label class="opt"><input type="checkbox" id="agree"><span data-t="s1agree"></span></label>
+    </section>
+
+    <section class="card locked" id="c2">
+      <h2><span class="num">2</span><span data-t="s2Title"></span></h2>
+      <p data-t="s2Text"></p>
+      <div class="row"><button class="main" id="pick" data-t="s2Btn"></button>
+        <input type="file" id="dir" webkitdirectory multiple><span class="status" id="filesStatus"></span></div>
+    </section>
+
+    <section class="card locked" id="c3">
+      <h2><span class="num">3</span><span data-t="s3Title"></span></h2>
+      <ol><li data-t="s3a"></li><li data-t="s3b"></li><li data-t="s3c"></li></ol>
+      <div class="row"><button class="main" id="connect" data-t="s3Btn"></button><span class="status" id="devStatus"></span></div>
+      <p class="muted" data-t="s3Win"></p>
+    </section>
+
+    <section class="card locked" id="c4">
+      <h2><span class="num">4</span><span data-t="s4Title"></span></h2>
+      <label class="opt"><input type="radio" name="mode" value="clean" checked><span><b data-t="modeClean"></b><span class="muted" data-t="modeCleanText"></span></span></label>
+      <label class="opt"><input type="radio" name="mode" value="update"><span><b data-t="modeUpdate"></b><span class="muted" data-t="modeUpdateText"></span></span></label>
+      <div class="warn" id="eraseWarn"><strong data-t="eraseWarn"></strong></div>
+      <p class="muted" data-t="s4Keep"></p>
+      <div class="row"><button class="main danger" id="install" data-t="s4Btn"></button></div>
+      <div id="progress" hidden>
+        <div class="bar"><div id="barFill"></div></div>
+        <div class="status" id="progText"></div>
+        <ul class="steps" id="steps"></ul>
+      </div>
+    </section>
+
+    <section class="card done-card" id="finished" hidden>
+      <p class="big" data-t="doneTitle"></p>
+      <p data-t="doneText"></p>
+    </section>
+  </div>
+
+  <aside class="side">
+    <div class="term">
+      <div class="head"><i class="dot d1"></i><i class="dot d2"></i><i class="dot d3"></i>
+        <span data-t="logTitle"></span><button id="copyLog" data-t="copy"></button></div>
+      <pre id="log"></pre>
+    </div>
+  </aside>
+</div>
+<footer data-t="footer"></footer>
+
+<script>
+"use strict";
+/* ------------------------------------------------------------------ testi (en / it / zh-CN) */
+const T = {
+  en: {
+    subtitle: "OS for Xiaomi Pad 5 (nabu) · installer that runs in your browser — nothing is uploaded",
+    noUsbTitle: "This browser cannot talk to USB devices",
+    noUsbText: "Open this page with Google Chrome or Microsoft Edge on a computer (Windows, macOS, Linux, ChromeOS). Firefox and Safari are not supported.",
+    s1Title: "Before you start",
+    s1a: "The tablet's bootloader must be unlocked (Xiaomi Mi Unlock).",
+    s1b: "Charge the battery above 50% and use a good USB cable, plugged directly into the computer.",
+    s1c: "A clean install erases everything on the tablet: copy your photos and files first.",
+    s1ai: "Experimental project made by Giovix64 with the help of an AI assistant. Use it at your own risk.",
+    s1agree: "I understand the risks and that a clean install erases all data on the tablet.",
+    feats: ["GPU (Turnip / Adreno 640)", "Wi-Fi", "Touch & Xiaomi pen", "Pen wireless charging", "Speakers", "Keyboard cover", "Safe battery charging", "Rotate & Flashlight tiles"],
+    s2Title: "Choose the installer folder",
+    s2Text: "Select the folder that contains this page (with the images folder inside). The browser will say it is \"uploading\" the files: nothing leaves your computer, the files are only checked.",
+    s2Btn: "Choose folder…",
+    s3Title: "Connect the tablet in fastboot mode",
+    s3a: "Turn the tablet off.",
+    s3b: "Hold Volume Down + Power until the FASTBOOT screen appears.",
+    s3c: "Connect it to this computer, press the button and pick the tablet (\"Android\" or \"Xiaomi\").",
+    s3Btn: "Connect tablet",
+    s3Win: "Windows: if the tablet does not appear, install the Android Bootloader (WinUSB) driver, e.g. Google USB Driver or Zadig.",
+    s4Title: "Install Googlebook OS",
+    modeClean: "Clean install",
+    modeCleanText: " — first installation, or to start from scratch. Erases all data.",
+    modeUpdate: "Update",
+    modeUpdateText: " — the tablet already runs this port: replaces the system and keeps your data.",
+    eraseWarn: "All data on the tablet will be erased.",
+    s4Keep: "Takes about 5–10 minutes. Do not unplug the tablet or close this page.",
+    s4Btn: "Install",
+    logTitle: "Installation log", copy: "Copy",
+    doneTitle: "Done! 🎉",
+    doneText: "The tablet is restarting. The first start takes a few minutes (Mi logo, then the Googlebook animation). You can unplug the cable.",
+    footer: "Googlebook OS port for Xiaomi Pad 5 · ported by Giovix64 (AI help) · not affiliated with Google or Xiaomi",
+    checking: (a, b) => `Checking files… ${a} of ${b}`, filesOk: n => `✔ ${n}: all files are intact`,
+    notFolder: "This is not the installer folder: images/manifest.json not found.",
+    missing: n => "Missing file: images/" + n, wrongSize: n => "Incomplete file: images/" + n + " (download it again).",
+    damaged: n => "Damaged file: images/" + n + " (download it again).",
+    notNabu: p => `This is not a Xiaomi Pad 5 (found "${p || "unknown"}"). Nothing was changed.`,
+    locked: "The bootloader is locked: unlock it first with Mi Unlock. Nothing was changed.",
+    fastbootd: "The tablet is in fastbootd: restart it into the bootloader (Volume Down + Power) and connect again.",
+    connected: s => `✔ Xiaomi Pad 5 connected · bootloader unlocked · current slot ${s}`,
+    progress: (p, a, b) => `${p}% · ${a} of ${b} MB`,
+    stopped: m => "Installation stopped: " + m + " — The tablet can always be put back in FASTBOOT (Volume Down + Power): reload this page and try again.",
+    step: { boot: "Kernel (boot_b)", vendor_boot: "Drivers & device tree (vendor_boot_b)", dtbo: "Clear dtbo_b",
+            super: (i, n) => `System part ${i} of ${n} (super)`, wipe: "Erase user data", active: "Select slot b", reboot: "Restart" }
+  },
+  it: {
+    subtitle: "OS per Xiaomi Pad 5 (nabu) · installer che funziona nel browser — nessun file viene caricato online",
+    noUsbTitle: "Questo browser non può comunicare con i dispositivi USB",
+    noUsbText: "Apri questa pagina con Google Chrome o Microsoft Edge su un computer (Windows, macOS, Linux, ChromeOS). Firefox e Safari non sono supportati.",
+    s1Title: "Prima di iniziare",
+    s1a: "Il bootloader del tablet deve essere sbloccato (Xiaomi Mi Unlock).",
+    s1b: "Carica la batteria oltre il 50% e usa un buon cavo USB collegato direttamente al computer.",
+    s1c: "L'installazione pulita cancella tutto il contenuto del tablet: copia prima foto e file.",
+    s1ai: "Progetto sperimentale realizzato da Giovix64 con l'aiuto di un assistente IA. Usalo a tuo rischio.",
+    s1agree: "Ho capito i rischi e che l'installazione pulita cancella tutti i dati del tablet.",
+    feats: ["GPU (Turnip / Adreno 640)", "Wi-Fi", "Touch e penna Xiaomi", "Ricarica wireless penna", "Altoparlanti", "Tastiera cover", "Ricarica sicura", "Tile Ruota e Torcia"],
+    s2Title: "Scegli la cartella dell'installer",
+    s2Text: "Seleziona la cartella che contiene questa pagina (con dentro la cartella images). Il browser dirà che sta \"caricando\" i file: non escono dal computer, vengono solo verificati.",
+    s2Btn: "Scegli cartella…",
+    s3Title: "Collega il tablet in modalità fastboot",
+    s3a: "Spegni il tablet.",
+    s3b: "Tieni premuti Volume giù + Accensione finché compare la schermata FASTBOOT.",
+    s3c: "Collegalo al computer, premi il pulsante e scegli il tablet (\"Android\" o \"Xiaomi\").",
+    s3Btn: "Collega tablet",
+    s3Win: "Windows: se il tablet non compare, installa il driver Android Bootloader (WinUSB), per esempio Google USB Driver o Zadig.",
+    s4Title: "Installa Googlebook OS",
+    modeClean: "Installazione pulita",
+    modeCleanText: " — prima installazione, o per ripartire da zero. Cancella tutti i dati.",
+    modeUpdate: "Aggiornamento",
+    modeUpdateText: " — il tablet ha già questo port: sostituisce il sistema e mantiene i tuoi dati.",
+    eraseWarn: "Tutti i dati del tablet verranno cancellati.",
+    s4Keep: "Richiede circa 5–10 minuti. Non scollegare il tablet e non chiudere questa pagina.",
+    s4Btn: "Installa",
+    logTitle: "Log di installazione", copy: "Copia",
+    doneTitle: "Fatto! 🎉",
+    doneText: "Il tablet si sta riavviando. Il primo avvio richiede qualche minuto (logo Mi, poi l'animazione Googlebook). Puoi scollegare il cavo.",
+    footer: "Port di Googlebook OS per Xiaomi Pad 5 · ported by Giovix64 (AI help) · non affiliato a Google o Xiaomi",
+    checking: (a, b) => `Verifica dei file… ${a} di ${b}`, filesOk: n => `✔ ${n}: tutti i file sono integri`,
+    notFolder: "Questa non è la cartella dell'installer: images/manifest.json non trovato.",
+    missing: n => "File mancante: images/" + n, wrongSize: n => "File incompleto: images/" + n + " (scaricalo di nuovo).",
+    damaged: n => "File danneggiato: images/" + n + " (scaricalo di nuovo).",
+    notNabu: p => `Questo non è uno Xiaomi Pad 5 (trovato "${p || "sconosciuto"}"). Non è stato modificato nulla.`,
+    locked: "Il bootloader è bloccato: sbloccalo prima con Mi Unlock. Non è stato modificato nulla.",
+    fastbootd: "Il tablet è in fastbootd: riavvialo nel bootloader (Volume giù + Accensione) e collegalo di nuovo.",
+    connected: s => `✔ Xiaomi Pad 5 collegato · bootloader sbloccato · slot attuale ${s}`,
+    progress: (p, a, b) => `${p}% · ${a} di ${b} MB`,
+    stopped: m => "Installazione interrotta: " + m + " — Il tablet si può sempre rimettere in FASTBOOT (Volume giù + Accensione): ricarica la pagina e riprova.",
+    step: { boot: "Kernel (boot_b)", vendor_boot: "Driver e device tree (vendor_boot_b)", dtbo: "Svuota dtbo_b",
+            super: (i, n) => `Sistema, parte ${i} di ${n} (super)`, wipe: "Cancella i dati utente", active: "Seleziona lo slot b", reboot: "Riavvio" }
+  },
+  zh: {
+    subtitle: "适用于小米平板 5（nabu）的系统 · 在浏览器中运行的安装程序 —— 不会上传任何文件",
+    noUsbTitle: "此浏览器无法与 USB 设备通信",
+    noUsbText: "请在电脑（Windows、macOS、Linux、ChromeOS）上使用 Google Chrome 或 Microsoft Edge 打开此页面。不支持 Firefox 和 Safari。",
+    s1Title: "开始之前",
+    s1a: "平板的 Bootloader 必须已解锁（小米解锁工具 Mi Unlock）。",
+    s1b: "将电量充至 50% 以上，并使用质量良好、直接连接电脑的 USB 数据线。",
+    s1c: "全新安装会清除平板上的所有内容：请先备份照片和文件。",
+    s1ai: "实验性项目，由 Giovix64 在 AI 助手的帮助下完成。使用风险自负。",
+    s1agree: "我了解相关风险，并知道全新安装会清除平板上的所有数据。",
+    feats: ["GPU（Turnip / Adreno 640）", "Wi-Fi", "触控与小米手写笔", "手写笔无线充电", "扬声器", "键盘保护套", "安全充电", "旋转与手电筒快捷开关"],
+    s2Title: "选择安装程序文件夹",
+    s2Text: "选择包含此页面的文件夹（其中有 images 文件夹）。浏览器会提示正在“上传”文件：文件不会离开你的电脑，只会进行校验。",
+    s2Btn: "选择文件夹…",
+    s3Title: "以 Fastboot 模式连接平板",
+    s3a: "关闭平板。",
+    s3b: "同时按住“音量减”和“电源”键，直到出现 FASTBOOT 画面。",
+    s3c: "将平板连接到电脑，点击按钮并选择平板（显示为“Android”或“Xiaomi”）。",
+    s3Btn: "连接平板",
+    s3Win: "Windows：如果列表中没有平板，请安装 Android Bootloader（WinUSB）驱动，例如 Google USB Driver 或 Zadig。",
+    s4Title: "安装 Googlebook OS",
+    modeClean: "全新安装",
+    modeCleanText: " —— 首次安装或从头开始。会清除所有数据。",
+    modeUpdate: "更新",
+    modeUpdateText: " —— 平板已运行此移植版：替换系统并保留你的数据。",
+    eraseWarn: "平板上的所有数据都将被清除。",
+    s4Keep: "大约需要 5–10 分钟。请勿拔下平板或关闭此页面。",
+    s4Btn: "安装",
+    logTitle: "安装日志", copy: "复制",
+    doneTitle: "完成！🎉",
+    doneText: "平板正在重启。首次启动需要几分钟（先显示小米标志，然后是 Googlebook 动画）。现在可以拔下数据线。",
+    footer: "小米平板 5 的 Googlebook OS 移植版 · ported by Giovix64 (AI help) · 与 Google 或小米无关",
+    checking: (a, b) => `正在校验文件… ${a} / ${b}`, filesOk: n => `✔ ${n}：所有文件完好`,
+    notFolder: "这不是安装程序文件夹：未找到 images/manifest.json。",
+    missing: n => "缺少文件：images/" + n, wrongSize: n => "文件不完整：images/" + n + "（请重新下载）。",
+    damaged: n => "文件已损坏：images/" + n + "（请重新下载）。",
+    notNabu: p => `这不是小米平板 5（检测到“${p || "未知"}”）。未做任何更改。`,
+    locked: "Bootloader 已锁定：请先使用 Mi Unlock 解锁。未做任何更改。",
+    fastbootd: "平板处于 fastbootd 模式：请重启进入 Bootloader（音量减 + 电源）后重新连接。",
+    connected: s => `✔ 已连接小米平板 5 · Bootloader 已解锁 · 当前槽位 ${s}`,
+    progress: (p, a, b) => `${p}% · ${a} / ${b} MB`,
+    stopped: m => "安装已中止：" + m + " —— 随时可以让平板重新进入 FASTBOOT（音量减 + 电源）：刷新此页面后重试。",
+    step: { boot: "内核（boot_b）", vendor_boot: "驱动与设备树（vendor_boot_b）", dtbo: "清空 dtbo_b",
+            super: (i, n) => `系统，第 ${i} / ${n} 部分（super）`, wipe: "清除用户数据", active: "选择槽位 b", reboot: "重启" }
+  }
+};
+let L = localStorage.getItem("gbos-lang") || (navigator.language || "en").slice(0, 2);
+if (!T[L]) L = "en";
+const t = k => T[L][k];
+function applyLang() {
+  document.documentElement.lang = L === "zh" ? "zh-CN" : L;
+  document.querySelectorAll("[data-t]").forEach(e => { const v = t(e.dataset.t); if (typeof v === "string") e.textContent = v; });
+  document.querySelectorAll("#langs button").forEach(b => b.classList.toggle("on", b.dataset.l === L));
+  $("feat").innerHTML = ""; t("feats").forEach(f => { const d = document.createElement("div"); d.textContent = "✓ " + f; $("feat").appendChild(d); });
+  try { localStorage.setItem("gbos-lang", L); } catch (e) {}
+}
+
+/* ------------------------------------------------------------------ utilità */
+const $ = id => document.getElementById(id);
+const logEl = $("log");
+function log(text, cls) {
+  const ts = new Date().toLocaleTimeString();
+  const line = document.createElement("span"); if (cls) line.className = cls;
+  line.textContent = `[${ts}] ${text}\n`; logEl.appendChild(line); logEl.scrollTop = logEl.scrollHeight;
+}
+function setStatus(el, text, cls) { el.textContent = text; el.className = "status" + (cls ? " " + cls : ""); }
+function activate(n) {
+  for (let i = 1; i <= 4; i++) { const c = $("c" + i);
+    c.classList.toggle("done", i < n); c.classList.toggle("active", i === n); c.classList.toggle("locked", i > n); }
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* ------------------------------------------------------------------ file e manifest */
+let FILES = null, MANIFEST = null;
+async function sha256(file) {
+  const d = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+async function loadFolder(fileList) {
+  const map = {};
+  for (const f of fileList) { const p = f.webkitRelativePath.split("/"); const i = p.lastIndexOf("images");
+    if (i >= 0 && i === p.length - 2) map[p[p.length - 1]] = f; }
+  if (!map["manifest.json"]) throw new Error(t("notFolder"));
+  const m = JSON.parse(await map["manifest.json"].text());
+  const names = Object.keys(m.files); let done = 0;
+  log(`manifest: ${m.name} (${names.length} files)`, "c");
+  for (const name of names) {
+    const f = map[name];
+    if (!f) throw new Error(t("missing")(name));
+    if (f.size !== m.files[name].size) throw new Error(t("wrongSize")(name));
+    setStatus($("filesStatus"), t("checking")(++done, names.length));
+    if (await sha256(f) !== m.files[name].sha256) throw new Error(t("damaged")(name));
+    log(`  sha256 ok  ${name}  (${(f.size / 1048576).toFixed(1)} MB)`);
+  }
+  FILES = map; MANIFEST = m;
+}
+
+/* ------------------------------------------------------------------ fastboot via WebUSB */
+const FB_FILTER = [{ classCode: 0xff, subclassCode: 0x42, protocolCode: 0x03 }];
+class Fastboot {
+  constructor(dev) { this.dev = dev; }
+  static async request() { return new Fastboot(await navigator.usb.requestDevice({ filters: FB_FILTER })); }
+  async open() {
+    const d = this.dev; await d.open();
+    if (!d.configuration) await d.selectConfiguration(1);
+    let found = null;
+    for (const itf of d.configuration.interfaces) for (const alt of itf.alternates)
+      if (alt.interfaceClass === 0xff && alt.interfaceSubclass === 0x42 && alt.interfaceProtocol === 0x03) found = { itf, alt };
+    if (!found) throw new Error("not a fastboot device");
+    await d.claimInterface(found.itf.interfaceNumber);
+    this.epIn = found.alt.endpoints.find(e => e.direction === "in" && e.type === "bulk").endpointNumber;
+    this.epOut = found.alt.endpoints.find(e => e.direction === "out" && e.type === "bulk").endpointNumber;
+  }
+  async close() { try { await this.dev.close(); } catch (e) {} }
+  async read() { const r = await this.dev.transferIn(this.epIn, 256); return new TextDecoder().decode(r.data); }
+  async cmd(text, quiet) {
+    if (!quiet) log("$ fastboot " + text, "c");
+    await this.dev.transferOut(this.epOut, new TextEncoder().encode(text));
+    for (;;) {
+      const r = await this.read(), tag = r.slice(0, 4), body = r.slice(4);
+      if (tag === "INFO") { if (!quiet) log("  (bootloader) " + body); continue; }
+      if (tag === "TEXT") continue;
+      if (tag === "OKAY") { if (!quiet) log("  OKAY " + body, "o"); return { ok: true, body }; }
+      if (tag === "DATA") return { ok: true, data: parseInt(body, 16) };
+      if (tag === "FAIL") { log("  FAIL " + body, "e"); throw new Error(`"${text}": ${body}`); }
+      throw new Error("unexpected answer: " + r);
+    }
+  }
+  async getvar(n) { try { return (await this.cmd("getvar:" + n, true)).body.trim(); } catch (e) { return ""; } }
+  async flash(part, file, onBytes) {
+    const size = file.size;
+    log(`$ fastboot flash ${part} ${file.name}  (${(size / 1048576).toFixed(1)} MB)`, "c");
+    const r = await this.cmd("download:" + size.toString(16).padStart(8, "0"), true);
+    if (r.data !== size) throw new Error("download size refused");
+    const t0 = performance.now(); const CH = 1 << 20;
+    for (let off = 0; off < size; off += CH) {
+      const buf = await file.slice(off, Math.min(off + CH, size)).arrayBuffer();
+      const res = await this.dev.transferOut(this.epOut, buf);
+      if (res.status !== "ok") throw new Error("USB transfer " + res.status);
+      onBytes(buf.byteLength);
+    }
+    const end = await this.read(); if (!end.startsWith("OKAY")) throw new Error("download: " + end);
+    log(`  sent in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+    await this.cmd("flash:" + part);
+  }
+}
+let fb = null, SLOT = "";
+async function checkDevice() {
+  const product = await fb.getvar("product");
+  log("product: " + product);
+  if (product !== "nabu") throw new Error(t("notNabu")(product));
+  if (await fb.getvar("is-userspace") === "yes") throw new Error(t("fastbootd"));
+  const unlocked = await fb.getvar("unlocked"); log("unlocked: " + unlocked);
+  if (unlocked !== "yes") throw new Error(t("locked"));
+  SLOT = (await fb.getvar("current-slot")).replace("_", "") || "?";
+  log("current-slot: " + SLOT + " · max-download-size: " + (await fb.getvar("max-download-size")));
+}
+
+/* ------------------------------------------------------------------ installazione */
+function planSteps(clean) {
+  const s = t("step"), sup = MANIFEST.super, out = [];
+  out.push({ title: s.boot, flash: ["boot_b", MANIFEST.boot] });
+  out.push({ title: s.vendor_boot, flash: ["vendor_boot_b", MANIFEST.vendor_boot] });
+  out.push({ title: s.dtbo, erase: "dtbo_b" });
+  sup.forEach((f, i) => out.push({ title: s.super(i + 1, sup.length), flash: ["super", f] }));
+  if (clean) { out.push({ title: s.wipe, erase: "userdata" }); out.push({ title: s.wipe + " (metadata)", erase: "metadata" }); }
+  out.push({ title: s.active, active: "b" });
+  out.push({ title: s.reboot, reboot: true });
+  return out;
+}
+async function install(clean) {
+  const steps = planSteps(clean), ul = $("steps"); ul.innerHTML = "";
+  const lis = steps.map(s => { const li = document.createElement("li"); li.textContent = s.title; ul.appendChild(li); return li; });
+  const total = steps.reduce((a, s) => a + (s.flash ? FILES[s.flash[1]].size : 0), 0); let sent = 0;
+  const onBytes = n => { sent += n; const p = Math.min(100, sent * 100 / total);
+    $("barFill").style.width = p.toFixed(1) + "%";
+    setStatus($("progText"), t("progress")(p.toFixed(0), (sent / 1048576).toFixed(0), (total / 1048576).toFixed(0))); };
+  log(clean ? "== clean install ==" : "== update (data kept) ==", "w");
+  for (let i = 0; i < steps.length; i++) {
+    const s = steps[i]; lis[i].className = "run";
+    try {
+      if (s.flash) await fb.flash(s.flash[0], FILES[s.flash[1]], onBytes);
+      if (s.erase) await fb.cmd("erase:" + s.erase);
+      if (s.active) await fb.cmd("set_active:" + s.active);
+      if (s.reboot) { try { await fb.cmd("reboot"); } catch (e) { log("reboot: " + e.message, "w"); } }
+      lis[i].className = "ok";
+    } catch (e) { lis[i].className = "bad"; throw e; }
+  }
+}
+
+/* ------------------------------------------------------------------ interfaccia */
+document.querySelectorAll("#langs button").forEach(b => b.onclick = () => { L = b.dataset.l; applyLang(); });
+applyLang();
+log("Googlebook OS installer for Xiaomi Pad 5 (nabu)");
+log(navigator.userAgent);
+if (!("usb" in navigator)) { $("unsupported").hidden = false; for (let i = 1; i <= 4; i++) $("c" + i).hidden = true; log("WebUSB not available", "e"); }
+else log("WebUSB available", "o");
+
+$("agree").onchange = e => activate(e.target.checked ? 2 : 1);
+$("pick").onclick = () => $("dir").click();
+$("dir").onchange = async e => {
+  setStatus($("filesStatus"), "…");
+  try { await loadFolder(e.target.files); setStatus($("filesStatus"), t("filesOk")(MANIFEST.name), "ok"); log("all files verified", "o"); activate(3); }
+  catch (err) { setStatus($("filesStatus"), err.message, "bad"); log("ERROR " + err.message, "e"); }
+};
+$("connect").onclick = async () => {
+  setStatus($("devStatus"), "");
+  try { fb = await Fastboot.request(); await fb.open(); await checkDevice();
+        setStatus($("devStatus"), t("connected")(SLOT), "ok"); activate(4); }
+  catch (err) { if (err.name === "NotFoundError") return;
+                setStatus($("devStatus"), err.message, "bad"); log("ERROR " + err.message, "e"); }
+};
+document.querySelectorAll('input[name=mode]').forEach(r => r.onchange = () => {
+  $("eraseWarn").hidden = document.querySelector('input[name=mode]:checked').value !== "clean"; });
+$("install").onclick = async () => {
+  const clean = document.querySelector('input[name=mode]:checked').value === "clean";
+  $("install").disabled = true; $("progress").hidden = false;
+  window.onbeforeunload = e => { e.preventDefault(); return ""; };
+  try {
+    await install(clean);
+    $("barFill").style.width = "100%"; setStatus($("progText"), "100%", "ok"); log("installation complete", "o");
+    $("c4").classList.remove("active"); $("c4").classList.add("done");
+    $("finished").hidden = false; $("finished").scrollIntoView({ behavior: "smooth" });
+  } catch (err) { setStatus($("progText"), t("stopped")(err.message), "bad"); log("ERROR " + err.message, "e"); $("install").disabled = false; }
+  finally { window.onbeforeunload = null; }
+};
+$("copyLog").onclick = () => navigator.clipboard && navigator.clipboard.writeText(logEl.textContent);
+</script>
+</body>
+</html>

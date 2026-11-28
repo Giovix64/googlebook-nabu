@@ -1,0 +1,29 @@
+From ba13cb4dc37123bc6e2ada76497b47bd912706c2 Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Sat, 28 Nov 2026 10:08:54 +0100
+Subject: [PATCH 42/42] nabu: dts: SLPI (DSP sensori) abilitato
+
+---
+ arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu.dts | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu.dts b/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu.dts
+index 641b01d2a..5b2db003f 100644
+--- a/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu.dts
++++ b/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu.dts
+@@ -832,6 +832,12 @@ &remoteproc_adsp {
+ 	firmware-name = "qcom/sm8150/xiaomi/nabu/adsp.mbn";
+ };
+ 
++/* gbos-nabu: DSP dei sensori (accelerometro LSM6DSO & co.), firmware slpi_nb dalla ROM Xiaomi */
++&remoteproc_slpi {
++	status = "okay";
++	firmware-name = "qcom/sm8150/xiaomi/nabu/slpi.mbn";
++};
++
+ &remoteproc_cdsp {
+ 	status = "okay";
+ 	firmware-name = "qcom/sm8150/xiaomi/nabu/cdsp.mbn";
+-- 
+2.56.1
+

@@ -1,0 +1,44 @@
+From 4e1cb05cf5b4e4e231110b4e8670d94191ac69b0 Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Sat, 28 Nov 2026 05:00:05 +0100
+Subject: [PATCH 27/42] nabu: i2c-qcom-geni: gbos,no-dma per il bus degli
+ amplificatori (i2c7)
+
+---
+ arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu.dts | 2 ++
+ drivers/i2c/busses/i2c-qcom-geni.c              | 6 +++++-
+ 2 files changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu.dts b/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu.dts
+index 1f28862e9..ebbafdadd 100644
+--- a/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu.dts
++++ b/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu.dts
+@@ -554,6 +554,8 @@ ln8000_charger@51 {
+ 
+ &i2c7 {
+ 	status = "okay";
++	/* gbos-nabu: DMA GENI non funzionante su questo bus (firmware CS35L41), solo FIFO */
++	gbos,no-dma;
+ 
+ 	cs35l41_br: cs35l41@40 {
+ 		compatible = "cirrus,cs35l41";
+diff --git a/drivers/i2c/busses/i2c-qcom-geni.c b/drivers/i2c/busses/i2c-qcom-geni.c
+index 96b024dc3..3105b19da 100644
+--- a/drivers/i2c/busses/i2c-qcom-geni.c
++++ b/drivers/i2c/busses/i2c-qcom-geni.c
+@@ -866,7 +866,11 @@ static int geni_i2c_probe(struct platform_device *pdev)
+ 		return -ENXIO;
+ 	}
+ 
+-	if (desc && desc->no_dma_support) {
++	/*
++	 * gbos-nabu: sul bus degli amplificatori CS35L41 la DMA non funziona ("Timeout resetting TX_FSM"
++	 * caricando il firmware DSP): con "gbos,no-dma" si usa solo la FIFO.
++	 */
++	if ((desc && desc->no_dma_support) || device_property_read_bool(dev, "gbos,no-dma")) {
+ 		fifo_disable = false;
+ 		gi2c->no_dma = true;
+ 	} else {
+-- 
+2.56.1
+

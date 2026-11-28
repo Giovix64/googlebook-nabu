@@ -1,0 +1,58 @@
+From e033d3ed79169ed87d9c56df8872a4cffda0c40c Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Sat, 28 Nov 2026 03:44:07 +0100
+Subject: [PATCH 20/42] nabu: arm64: dts: caricatore SMB5 del PM8150B
+
+---
+ .../boot/dts/qcom/sm8150-xiaomi-nabu.dts      | 38 +++++++++++++++++++
+ 1 file changed, 38 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu.dts b/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu.dts
+index 72d6df9ed..8e5194f6c 100644
+--- a/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu.dts
++++ b/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu.dts
+@@ -1183,3 +1183,41 @@ rtc_offset: rtc-offset@bc {
+                reg = <0xbc 0x4>;
+        };
+ };
++
++/* Caricatore SMB5 del PM8150B (driver qcom_smbx, serie smb5 di Casey Connolly). Interrupt secondo
++ * la disposizione SMB5: BATIF 0x12 (bat-ov = 2), USBIN 0x13 (plugin = 4, icl-change = 7), MISC 0x16 (wdog-bark = 1). */
++&pm8150b_adc {
++	channel@7 {
++		reg = <ADC5_USB_IN_I>;
++		qcom,pre-scaling = <1 1>;
++		label = "usb_in_i_uv";
++	};
++
++	channel@8 {
++		reg = <ADC5_USB_IN_V_16>;
++		qcom,pre-scaling = <1 16>;
++		label = "usb_in_v_div_16";
++	};
++};
++
++&pm8150b {
++	pm8150b_charger: charger@1000 {
++		compatible = "qcom,pm8150b-charger";
++		reg = <0x1000>;
++
++		interrupts = <0x2 0x13 0x4 IRQ_TYPE_EDGE_BOTH>,
++			     <0x2 0x12 0x2 IRQ_TYPE_EDGE_BOTH>,
++			     <0x2 0x16 0x1 IRQ_TYPE_EDGE_RISING>,
++			     <0x2 0x13 0x7 IRQ_TYPE_EDGE_RISING>;
++		interrupt-names = "usb-plugin",
++				  "bat-ov",
++				  "wdog-bark",
++				  "usbin-icl-change";
++
++		io-channels = <&pm8150b_adc ADC5_USB_IN_I>,
++			      <&pm8150b_adc ADC5_USB_IN_V_16>;
++		io-channel-names = "usbin_i", "usbin_v";
++
++		monitored-battery = <&battery>;
++	};
++};
+-- 
+2.56.1
+

@@ -1,0 +1,14 @@
+# Materiale non nostro o generato: immagini Google/Xiaomi, toolchain, build, release
+/work/
+/downloads/
+/release/
+/.claude/
+apps/penstatus/build/
+apps/penstatus/*.apk
+apps/penstatus/*.idsig
+apps/penstatus/debug.keystore
+# sfondo "Spark" (opera di BUCK per Google): si genera con scripts/wallpaper/make_spark.py
+apps/penstatus/assets/*.jpg
+__pycache__/
+*.pyc
+/PIANO.md

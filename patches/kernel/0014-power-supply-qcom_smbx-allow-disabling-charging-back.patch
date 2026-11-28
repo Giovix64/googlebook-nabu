@@ -1,0 +1,35 @@
+From ef41213b3728d4a0a8d5bf0c1b7d2ee26fbf7ea4 Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Sat, 28 Nov 2026 03:43:15 +0100
+Subject: [PATCH 14/42] power: supply: qcom_smbx: allow disabling charging
+ (backport serie smb5 v1, Casey Connolly)
+
+---
+ drivers/power/supply/qcom_smbx.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/drivers/power/supply/qcom_smbx.c b/drivers/power/supply/qcom_smbx.c
+index aa036f15b..cf7087c71 100644
+--- a/drivers/power/supply/qcom_smbx.c
++++ b/drivers/power/supply/qcom_smbx.c
+@@ -693,6 +693,9 @@ static int smb_set_property(struct power_supply *psy,
+ 	struct smb_chip *chip = power_supply_get_drvdata(psy);
+ 
+ 	switch (psp) {
++	case POWER_SUPPLY_PROP_STATUS:
++		return regmap_update_bits(chip->regmap, chip->base + USBIN_CMD_IL,
++					  USBIN_SUSPEND_BIT, !val->intval);
+ 	case POWER_SUPPLY_PROP_CURRENT_MAX:
+ 		return smb_set_current_limit(chip, val->intval);
+ 	default:
+@@ -705,6 +708,7 @@ static int smb_property_is_writable(struct power_supply *psy,
+ 				     enum power_supply_property psp)
+ {
+ 	switch (psp) {
++	case POWER_SUPPLY_PROP_STATUS:
+ 	case POWER_SUPPLY_PROP_CURRENT_MAX:
+ 		return 1;
+ 	default:
+-- 
+2.56.1
+

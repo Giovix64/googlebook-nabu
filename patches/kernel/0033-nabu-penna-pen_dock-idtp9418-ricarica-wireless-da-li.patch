@@ -1,0 +1,1575 @@
+From 71c0a346bd6cca99ba06c7123b3895cf1cfc7bf0 Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Sat, 28 Nov 2026 05:46:20 +0100
+Subject: [PATCH 33/42] nabu: penna: pen_dock + idtp9418 (ricarica wireless) da
+ linux-nabu, nodi DTS
+
+---
+ .../boot/dts/qcom/sm8150-xiaomi-nabu.dts      | 223 ++++++
+ drivers/misc/Kconfig                          |   6 +
+ drivers/misc/Makefile                         |   1 +
+ drivers/misc/pen_dock.c                       | 239 ++++++
+ drivers/power/supply/Kconfig                  |   7 +
+ drivers/power/supply/Makefile                 |   1 +
+ drivers/power/supply/idtp9418.c               | 725 ++++++++++++++++++
+ drivers/power/supply/idtp9418.h               | 221 ++++++
+ include/linux/pen_dock.h                      |  61 ++
+ 9 files changed, 1484 insertions(+)
+ create mode 100644 drivers/misc/pen_dock.c
+ create mode 100644 drivers/power/supply/idtp9418.c
+ create mode 100644 drivers/power/supply/idtp9418.h
+ create mode 100644 include/linux/pen_dock.h
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu.dts b/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu.dts
+index ebbafdadd..641b01d2a 100644
+--- a/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu.dts
++++ b/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu.dts
+@@ -1224,3 +1224,226 @@ pm8150b_charger: charger@1000 {
+ 		monitored-battery = <&battery>;
+ 	};
+ };
++
++/* Penna: aggancio magnetico (sensori hall) e ricarica wireless IDT P9418 (da linux-nabu sm8150/7.3) */
++&tlmm {
++	idt_int_active: idt_int_active {
++		/* active state */
++		mux {
++			pins = "gpio95";
++			function = "gpio";
++		};
++
++		config {
++			pins = "gpio95";
++			drive-strength = <2>; /* 2 MA */
++			bias-pull-up;
++			input-enable;
++		};
++	};
++
++
++			idt_int_suspend: idt_int_suspend {
++				/* sleep state */
++				mux {
++					pins = "gpio95";
++					function = "gpio";
++				};
++
++				config {
++					pins = "gpio95";
++					drive-strength = <2>; /* 2 MA */
++					bias-pull-up;
++					input-enable;
++				};
++			};
++
++	hall_intr3_active: hall_intr3_active {
++		/* active state */
++		mux {
++			pins = "gpio101";
++			function = "gpio";
++		};
++
++		config {
++			pins = "gpio101";
++			drive-strength = <2>; /* 2 MA */
++			bias-pull-up;
++			input-enable;
++		};
++	};
++
++
++			hall_intr3_suspend: hall_intr3_suspend {
++				/* sleep state */
++				mux {
++					pins = "gpio101";
++					function = "gpio";
++				};
++
++				config {
++					pins = "gpio101";
++					drive-strength = <2>; /* 2 MA */
++					bias-pull-up;
++					input-enable;
++				};
++			};
++
++
++			hall_intr4_active: hall_intr4_active {
++				/* active state */
++				mux {
++					pins = "gpio134";
++					function = "gpio";
++				};
++
++				config {
++					pins = "gpio134";
++					drive-strength = <2>; /* 2 MA */
++					bias-pull-up;
++					input-enable;
++				};
++			};
++
++
++			hall_intr4_suspend: hall_intr4_suspend {
++				/* sleep state */
++				mux {
++					pins = "gpio134";
++					function = "gpio";
++				};
++
++				config {
++					pins = "gpio134";
++					drive-strength = <2>; /* 2 MA */
++					bias-pull-up;
++					input-enable;
++				};
++			};
++
++
++			txon_enable_active: txon_enable_active {
++				/* active state */
++				mux {
++					pins = "gpio3";
++					function = "gpio";
++				};
++
++				config {
++					pins = "gpio3";
++					drive-strength = <16>;
++					bias-disable;
++					bias-pull-down;
++					output-low;
++				};
++			};
++
++
++			txon_enable_suspend: txon_enable_suspend {
++				/* sleep state */
++				mux {
++					pins = "gpio3";
++					function = "gpio";
++				};
++
++				config {
++					pins = "gpio3";
++					drive-strength = <16>;
++					bias-disable;
++					bias-pull-down;
++					output-low;
++				};
++			};
++
++
++			power_good_active: power_good_active {
++				/* active state */
++				mux {
++					pins = "gpio94";
++					function = "gpio";
++				};
++				config {
++					pins = "gpio94";
++					drive-strength = <2>; /* 2 MA */
++					bias-pull-down;
++					input-enable;
++					};
++
++			};
++
++
++			power_good_suspend: power_good_suspend {
++				/* active state */
++				mux {
++					pins = "gpio94";
++					function = "gpio";
++				};
++				config {
++					pins = "gpio94";
++					drive-strength = <2>; /* 2 MA */
++					bias-pull-up;
++					input-enable;
++					};
++			};
++
++
++			reverse_booset_enable_active: reverse_booset_enable__active {
++				/* active state */
++				mux {
++					pins = "gpio47";
++					function = "gpio";
++				};
++
++				config {
++					pins = "gpio47";
++					drive-strength = <16>;
++					bias-pull-down;
++					output-low;
++				};
++			};
++
++
++			reverse_booset_enable_suspend: reverse_booset_enable_suspend {
++				/* sleep state */
++				mux {
++					pins = "gpio47";
++					function = "gpio";
++				};
++
++				config {
++					pins = "gpio47";
++					drive-strength = <16>;
++					bias-pull-down;
++					output-low;
++				};
++			};
++};
++
++/ {
++	pen-dock {
++		compatible = "xiaomi,pen-dock";
++		pen-dock-gpios = <&tlmm 101 GPIO_ACTIVE_LOW>,
++				 <&tlmm 134 GPIO_ACTIVE_LOW>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&hall_intr3_active &hall_intr4_active>;
++		wakeup-source;
++	};
++};
++
++&i2c17 {
++	status = "okay";
++	clock-frequency = <400000>;
++
++	idtp9418: idtp9418@3b {
++		compatible = "idt,p9418";
++		reg = <0x3b>;
++		idt,irq-gpios = <&tlmm 95 GPIO_ACTIVE_HIGH>;
++		idt,reverse-enable-gpios = <&tlmm 3 GPIO_ACTIVE_HIGH>;
++		idt,reverse-boost-enable-gpios = <&tlmm 47 GPIO_ACTIVE_HIGH>;
++		pinctrl-names = "idt_active", "idt_suspend";
++		pinctrl-0 = <&idt_int_active &txon_enable_active &power_good_active
++			     &reverse_booset_enable_active>;
++		pinctrl-1 = <&idt_int_suspend &txon_enable_suspend &power_good_suspend
++			     &reverse_booset_enable_suspend>;
++	};
++};
+diff --git a/drivers/misc/Kconfig b/drivers/misc/Kconfig
+index 5018db96c..029f07c3c 100644
+--- a/drivers/misc/Kconfig
++++ b/drivers/misc/Kconfig
+@@ -645,4 +645,10 @@ source "drivers/misc/uacce/Kconfig"
+ source "drivers/misc/pvpanic/Kconfig"
+ source "drivers/misc/mchp_pci1xxxx/Kconfig"
+ source "drivers/misc/keba/Kconfig"
++config PEN_DOCK
++	tristate "Pen dock (magnetic stylus attachment) detection"
++	depends on GPIOLIB
++	help
++	  Hall sensors detecting the stylus parked on the Xiaomi Pad 5 (gbos-nabu, da linux-nabu).
++
+ endmenu
+diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
+index a43fcbe55..22265f0a5 100644
+--- a/drivers/misc/Makefile
++++ b/drivers/misc/Makefile
+@@ -74,3 +74,4 @@ obj-$(CONFIG_MARVELL_CN10K_DPI)	+= mrvl_cn10k_dpi.o
+ obj-y				+= keba/
+ obj-$(CONFIG_UID_SYS_STATS)	+= uid_sys_stats.o
+ obj-$(CONFIG_PKVM_SMC_FILTER)  += pkvm-smc/
++obj-$(CONFIG_PEN_DOCK)		+= pen_dock.o
+diff --git a/drivers/misc/pen_dock.c b/drivers/misc/pen_dock.c
+new file mode 100644
+index 000000000..90f5f76e6
+--- /dev/null
++++ b/drivers/misc/pen_dock.c
+@@ -0,0 +1,239 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Pen dock detection for the Xiaomi Pad 5 (nabu).
++ *
++ * The stylus is held on the side of the tablet by magnets and charged there
++ * by the wireless charger. Two hall sensors along the park position pull
++ * their output low while the pen is attached; either one being low means the
++ * pen is docked.
++ *
++ * Both the touchscreen (which has to keep its pen sensing off while the pen
++ * is parked, as a docked pen disturbs the digitizer) and the wireless pen
++ * charger (which has to start charging) need that state, so this driver owns
++ * the two lines and exports the state instead of letting every consumer
++ * request the same GPIOs.
++ *
++ * The lines are level held: a pen that is already docked when the driver
++ * probes produces no edge at all, so the level is sampled once at probe and
++ * consumers may query it at any time. Change notifications are delivered
++ * from a workqueue, hence callbacks may sleep.
++ */
++
++#include <linux/gpio/consumer.h>
++#include <linux/interrupt.h>
++#include <linux/module.h>
++#include <linux/notifier.h>
++#include <linux/of.h>
++#include <linux/pen_dock.h>
++#include <linux/platform_device.h>
++#include <linux/pm_wakeup.h>
++#include <linux/property.h>
++#include <linux/workqueue.h>
++
++#define PEN_DOCK_MAX_LINES	2
++
++struct pen_dock {
++	struct device *dev;
++	struct gpio_desc *gpiod[PEN_DOCK_MAX_LINES];
++	int irq[PEN_DOCK_MAX_LINES];
++	int nlines;
++	struct work_struct work;
++	bool docked;
++	bool wake;
++};
++
++static BLOCKING_NOTIFIER_HEAD(pen_dock_chain);
++static struct pen_dock *pen_dock;
++
++/*
++ * The hall sensors are active low, so the DT describes the lines as
++ * GPIO_ACTIVE_LOW and an asserted line (logical 1) means the pen is
++ * attached. Being asserted on either sensor is enough.
++ */
++static bool pen_dock_read(struct pen_dock *pd)
++{
++	int i;
++
++	for (i = 0; i < pd->nlines; i++) {
++		if (gpiod_get_value_cansleep(pd->gpiod[i]))
++			return true;
++	}
++
++	return false;
++}
++
++static void pen_dock_work(struct work_struct *work)
++{
++	struct pen_dock *pd = container_of(work, struct pen_dock, work);
++	bool docked = pen_dock_read(pd);
++
++	if (docked == pd->docked)
++		goto out;
++
++	pd->docked = docked;
++	dev_info(pd->dev, "pen is %s the dock\n", docked ? "in" : "out of");
++	blocking_notifier_call_chain(&pen_dock_chain, docked, NULL);
++out:
++	if (pd->wake)
++		pm_relax(pd->dev);
++}
++
++static irqreturn_t pen_dock_irq_handler(int irq, void *data)
++{
++	struct pen_dock *pd = data;
++
++	if (pd->wake)
++		pm_stay_awake(pd->dev);
++	schedule_work(&pd->work);
++
++	return IRQ_HANDLED;
++}
++
++bool pen_dock_is_docked(void)
++{
++	if (!pen_dock)
++		return false;
++
++	return READ_ONCE(pen_dock->docked);
++}
++EXPORT_SYMBOL_GPL(pen_dock_is_docked);
++
++int pen_dock_register_notifier(struct notifier_block *nb)
++{
++	return blocking_notifier_chain_register(&pen_dock_chain, nb);
++}
++EXPORT_SYMBOL_GPL(pen_dock_register_notifier);
++
++int pen_dock_unregister_notifier(struct notifier_block *nb)
++{
++	return blocking_notifier_chain_unregister(&pen_dock_chain, nb);
++}
++EXPORT_SYMBOL_GPL(pen_dock_unregister_notifier);
++
++static ssize_t docked_show(struct device *dev, struct device_attribute *attr,
++			   char *buf)
++{
++	struct pen_dock *pd = dev_get_drvdata(dev);
++
++	if (!pd)
++		return -ENODEV;
++
++	return sysfs_emit(buf, "%d\n", pd->docked);
++}
++static DEVICE_ATTR_RO(docked);
++
++static struct attribute *pen_dock_attrs[] = {
++	&dev_attr_docked.attr,
++	NULL,
++};
++ATTRIBUTE_GROUPS(pen_dock);
++
++static int pen_dock_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct pen_dock *pd;
++	int i, ret;
++
++	if (pen_dock)
++		return dev_err_probe(dev, -EBUSY,
++				     "another pen dock is already registered\n");
++
++	pd = devm_kzalloc(dev, sizeof(*pd), GFP_KERNEL);
++	if (!pd)
++		return -ENOMEM;
++
++	pd->dev = dev;
++	INIT_WORK(&pd->work, pen_dock_work);
++
++	for (i = 0; i < PEN_DOCK_MAX_LINES; i++) {
++		struct gpio_desc *gpiod;
++
++		gpiod = devm_gpiod_get_index_optional(dev, "pen-dock", i,
++						      GPIOD_IN);
++		if (IS_ERR(gpiod))
++			return dev_err_probe(dev, PTR_ERR(gpiod),
++					     "failed to get pen dock gpio %d\n",
++					     i);
++		if (!gpiod)
++			break;
++
++		pd->gpiod[pd->nlines++] = gpiod;
++	}
++
++	if (!pd->nlines)
++		return dev_err_probe(dev, -ENODEV, "no pen dock gpio\n");
++
++	/* level held: no edge is coming for a pen that is already docked */
++	pd->docked = pen_dock_read(pd);
++
++	pd->wake = device_property_read_bool(dev, "wakeup-source");
++	if (pd->wake)
++		device_init_wakeup(dev, true);
++
++	for (i = 0; i < pd->nlines; i++) {
++		pd->irq[i] = gpiod_to_irq(pd->gpiod[i]);
++		if (pd->irq[i] < 0)
++			return dev_err_probe(dev, pd->irq[i],
++					     "pen dock gpio %d has no irq\n", i);
++
++		ret = devm_request_irq(dev, pd->irq[i], pen_dock_irq_handler,
++				       IRQF_TRIGGER_RISING |
++					       IRQF_TRIGGER_FALLING,
++				       dev_name(dev), pd);
++		if (ret)
++			return dev_err_probe(dev, ret,
++					     "failed to request pen dock irq %d\n",
++					     i);
++
++		if (pd->wake)
++			enable_irq_wake(pd->irq[i]);
++	}
++
++	platform_set_drvdata(pdev, pd);
++	pen_dock = pd;
++
++	/*
++	 * If the pen was attached or removed between sampling the level above
++	 * and arming the irqs, that change produced no edge. Run the work once
++	 * so the level sampled then is compared against the current one.
++	 */
++	schedule_work(&pd->work);
++
++	dev_info(dev, "pen dock detection ready, pen is %s the dock\n",
++		 pd->docked ? "in" : "out of");
++
++	return 0;
++}
++
++static void pen_dock_remove(struct platform_device *pdev)
++{
++	struct pen_dock *pd = platform_get_drvdata(pdev);
++	int i;
++
++	/* drop the irqs first so that no new work can be queued */
++	for (i = 0; i < pd->nlines; i++)
++		devm_free_irq(pd->dev, pd->irq[i], pd);
++
++	cancel_work_sync(&pd->work);
++	pen_dock = NULL;
++}
++
++static const struct of_device_id pen_dock_of_match[] = {
++	{ .compatible = "xiaomi,pen-dock" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, pen_dock_of_match);
++
++static struct platform_driver pen_dock_driver = {
++	.probe = pen_dock_probe,
++	.remove = pen_dock_remove,
++	.driver = {
++		.name = "pen-dock",
++		.of_match_table = pen_dock_of_match,
++		.dev_groups = pen_dock_groups,
++	},
++};
++module_platform_driver(pen_dock_driver);
++
++MODULE_DESCRIPTION("Pen dock (magnetic stylus attachment) detection");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
+index db11ceded..a957326e8 100644
+--- a/drivers/power/supply/Kconfig
++++ b/drivers/power/supply/Kconfig
+@@ -1032,4 +1032,11 @@ config BATTERY_QCOM_FG
+ 	  adds support for battery fuel gauging and state of charge of
+ 	  battery connected to the fuel gauge.
+ 
++config CHARGER_IDTP9418
++	tristate "idtp9418 Wireless Power Charger driver"
++	depends on I2C
++	select REGMAP_I2C
++	help
++	  Reverse wireless charging of the Xiaomi Pad 5 stylus (gbos-nabu, da linux-nabu).
++
+ endif # POWER_SUPPLY
+diff --git a/drivers/power/supply/Makefile b/drivers/power/supply/Makefile
+index 4044664ec..48ac3985e 100644
+--- a/drivers/power/supply/Makefile
++++ b/drivers/power/supply/Makefile
+@@ -119,3 +119,4 @@ obj-$(CONFIG_CHARGER_QCOM_SMB2)	+= qcom_smbx.o
+ obj-$(CONFIG_FUEL_GAUGE_MM8013)	+= mm8013.o
+ obj-$(CONFIG_CHARGER_LN8000)	+= ln8000_charger.o
+ obj-$(CONFIG_BATTERY_QCOM_FG)	+= qcom_fg.o
++obj-$(CONFIG_CHARGER_IDTP9418)	+= idtp9418.o
+diff --git a/drivers/power/supply/idtp9418.c b/drivers/power/supply/idtp9418.c
+new file mode 100644
+index 000000000..8456de069
+--- /dev/null
++++ b/drivers/power/supply/idtp9418.c
+@@ -0,0 +1,725 @@
++// SPDX-License-Identifier: GPL-2.0
++// Simplified IDTP9418 driver for reverse charging and I2C communication
++// Supports touch pen charging
++
++#include <linux/module.h>
++#include <linux/kernel.h>
++#include <linux/i2c.h>
++#include <linux/regmap.h>
++#include <linux/power_supply.h>
++#include <linux/pinctrl/consumer.h>
++#include <linux/miscdevice.h>
++#include <linux/fs.h>
++#include <linux/wait.h>
++#include <linux/kfifo.h>
++#include <linux/pen_dock.h>
++#include "idtp9418.h"
++
++struct idtp9418_event {
++	__u8 soc;
++	__u8 is_charging;
++	__u8 is_attached;
++	__u8 charge_limit;
++	__u8 pen_mac[MAC_LEN];
++	__u8 state;
++};
++
++struct idtp9418_device_info {
++	struct device *dev;
++	struct regmap *regmap;
++	struct power_supply *psy;
++
++	struct alarm reverse_dping_alarm;
++	struct alarm reverse_chg_alarm;
++
++	struct kfifo kfifo;
++	wait_queue_head_t wait_queue;
++
++	struct delayed_work irq_work;
++	struct delayed_work hall_irq_work;
++	struct delayed_work charge_monitor_work;
++	struct delayed_work reverse_ept_type_work;
++
++	struct gpio_desc *irq_gpiod;
++	struct gpio_desc *reverse_gpiod;
++	struct gpio_desc *reverse_boost_en_gpiod;
++
++	struct notifier_block pen_dock_nb;
++
++	bool is_attached;
++	bool is_charging;
++	bool is_reverse_mode;
++	bool charge_monitor_first;
++	u8 pen_mac[MAC_LEN];
++	int reverse_pen_soc;
++	int charge_limit;
++};
++
++static enum power_supply_property idtp9418_props[] = {
++	POWER_SUPPLY_PROP_CAPACITY,
++	POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD,
++	POWER_SUPPLY_PROP_ONLINE,
++};
++
++static struct regmap_config i2c_idtp9418_regmap_config = {
++	.reg_bits = 16,
++	.val_bits = 8,
++	.max_register = 0xFFFF,
++};
++
++static struct idtp9418_device_info *idtp9418_global_di;
++
++static void idtp9418_push_event(struct idtp9418_device_info *di, u8 state)
++{
++	struct idtp9418_event evt;
++
++	evt.soc = (u8)di->reverse_pen_soc;
++	evt.is_charging = (u8)di->is_charging;
++	evt.is_attached = (u8)di->is_attached;
++	evt.charge_limit = (u8)di->charge_limit;
++	memcpy(evt.pen_mac, di->pen_mac, MAC_LEN);
++	evt.state = state;
++
++	if (kfifo_avail(&di->kfifo) < sizeof(evt))
++		kfifo_skip(&di->kfifo);
++	kfifo_in(&di->kfifo, &evt, sizeof(evt));
++
++	wake_up(&di->wait_queue);
++}
++
++static int idtp9418_kfifo_open(struct inode *inode, struct file *filp)
++{
++	filp->private_data = idtp9418_global_di;
++	return 0;
++}
++
++static ssize_t idtp9418_kfifo_read(struct file *filp, char __user *buf,
++				   size_t count, loff_t *ppos)
++{
++	struct idtp9418_device_info *di = filp->private_data;
++	struct idtp9418_event evt;
++
++	if (count < sizeof(evt))
++		return -EINVAL;
++
++	if (kfifo_is_empty(&di->kfifo)) {
++		if (filp->f_flags & O_NONBLOCK)
++			return -EAGAIN;
++		if (wait_event_interruptible(di->wait_queue,
++					     !kfifo_is_empty(&di->kfifo)))
++			return -ERESTARTSYS;
++	}
++
++	if (kfifo_out(&di->kfifo, &evt, sizeof(evt)) != sizeof(evt))
++		return -EIO;
++
++	if (copy_to_user(buf, &evt, sizeof(evt)))
++		return -EFAULT;
++
++	return sizeof(evt);
++}
++
++static const struct file_operations idtp9418_fops = {
++	.owner = THIS_MODULE,
++	.open = idtp9418_kfifo_open,
++	.read = idtp9418_kfifo_read,
++};
++
++static struct miscdevice idtp9418_miscdev = {
++	.minor = MISC_DYNAMIC_MINOR,
++	.name = "idtp9418",
++	.fops = &idtp9418_fops,
++	.mode = 0666,
++};
++
++static int idtp9418_read(struct idtp9418_device_info *di, u16 reg, u8 *val)
++{
++	unsigned int temp;
++	int rc;
++
++	usleep_range(1000, 2000);
++	rc = regmap_read(di->regmap, reg, &temp);
++	if (rc >= 0)
++		*val = (u8)temp;
++	return rc;
++}
++
++static int idtp9418_write(struct idtp9418_device_info *di, u16 reg, u8 val)
++{
++	int rc;
++
++	usleep_range(1000, 2000);
++	rc = regmap_write(di->regmap, reg, val);
++	if (rc < 0)
++		dev_err(di->dev, "idtp9418 write error: %d\n", rc);
++	return rc;
++}
++
++static int idtp9418_read_buffer(struct idtp9418_device_info *di, u16 reg,
++				u8 *buf, u32 size)
++{
++	int rc;
++
++	while (size--) {
++		rc = idtp9418_read(di, reg++, buf++);
++		if (rc < 0) {
++			dev_err(di->dev, "read buf error: %d\n", rc);
++			return rc;
++		}
++	}
++	return 0;
++}
++
++static int idtp9418_write_buffer(struct idtp9418_device_info *di, u16 reg,
++				 u8 *buf, u32 size)
++{
++	int rc;
++
++	while (size--) {
++		rc = idtp9418_write(di, reg++, *buf++);
++		if (rc < 0) {
++			dev_err(di->dev, "write buf error: %d\n", rc);
++			return rc;
++		}
++	}
++	return 0;
++}
++
++static void reverse_clrInt(struct idtp9418_device_info *di, u8 *buf, u32 size)
++{
++	idtp9418_write_buffer(di, REG_SYS_INT_CLR, buf, size);
++	idtp9418_write(di, REG_TX_CMD, TX_FOD_EN | TX_CLRINT);
++}
++
++static void idtp9418_set_reverse_gpio(struct idtp9418_device_info *di,
++				      int enable)
++{
++	if (enable) {
++		gpiod_set_value(di->reverse_gpiod, true);
++		gpiod_set_value(di->reverse_boost_en_gpiod, true);
++		di->is_reverse_mode = true;
++	} else {
++		di->is_reverse_mode = false;
++		gpiod_set_value(di->reverse_boost_en_gpiod, false);
++		gpiod_set_value(di->reverse_gpiod, false);
++	}
++}
++
++static void idtp9418_reverse_stop(struct idtp9418_device_info *di)
++{
++	idtp9418_set_reverse_gpio(di, false);
++	di->is_charging = false;
++	power_supply_changed(di->psy);
++}
++
++static void idt_set_reverse_fod(struct idtp9418_device_info *di, int mw)
++{
++	u8 mw_l = mw & 0xff;
++	u8 mw_h = mw >> 8;
++
++	idtp9418_write(di, REG_FOD_LOW, mw_l);
++	idtp9418_write(di, REG_FOD_HIGH, mw_h);
++}
++
++static void idt_get_reverse_soc(struct idtp9418_device_info *di)
++{
++	u8 soc;
++
++	if (idtp9418_read(di, REG_CHG_STATUS, &soc) < 0)
++		return;
++	if (soc > 0x64 && soc != 0xFF) {
++		dev_err(di->dev, "soc illegal: %d\n", soc);
++		return;
++	}
++	di->reverse_pen_soc = soc;
++}
++
++static void idtp9418_reverse_charge_enable(struct idtp9418_device_info *di)
++{
++	u8 mode;
++
++	usleep_range(1000, 2000);
++	idt_set_reverse_fod(di, REVERSE_FOD);
++	for (int i = 0; i < 3; i++) {
++		idtp9418_write(di, REG_TX_CMD, TX_EN | TX_FOD_EN);
++		idtp9418_read(di, REG_TX_DATA, &mode);
++		if (mode & BIT(0)) {
++			di->is_charging = true;
++			power_supply_changed(di->psy);
++			return;
++		}
++	}
++	dev_err(di->dev, "reverse charging failed start\n");
++	idtp9418_reverse_stop(di);
++}
++
++static void idtp9418_get_pen_mac(struct idtp9418_device_info *di)
++{
++	int rc;
++
++	rc = idtp9418_read_buffer(di, REG_MAC_ADDR, di->pen_mac, MAC_LEN);
++	if (rc < 0)
++		dev_err(di->dev, "read pen mac error: %d\n", rc);
++}
++
++static void idtp9418_charge_monitor_work(struct work_struct *work)
++{
++	struct idtp9418_device_info *di = container_of(
++		work, struct idtp9418_device_info, charge_monitor_work.work);
++
++	idt_get_reverse_soc(di);
++
++	if (di->is_attached && di->reverse_pen_soc >= 0 &&
++	    di->reverse_pen_soc < di->charge_limit)
++		goto queue_work;
++
++	idtp9418_reverse_stop(di);
++	di->charge_monitor_first = false;
++	goto push;
++
++queue_work:
++	schedule_delayed_work(&di->charge_monitor_work,
++			      msecs_to_jiffies(CHARGE_MONITOR_INTERVAL));
++	if (!di->charge_monitor_first)
++		return;
++push:
++	idtp9418_push_event(di, IDTP9418_STATE_COMPLETE);
++	di->charge_monitor_first = !di->charge_monitor_first;
++}
++
++static void reverse_chg_alarm_cb(struct alarm *alarm, ktime_t now)
++{
++	struct idtp9418_device_info *di = container_of(
++		alarm, struct idtp9418_device_info, reverse_chg_alarm);
++
++	dev_info(di->dev, "Reverse Chg Alarm Triggered %lld\n",
++		 ktime_to_ms(now));
++	idtp9418_reverse_stop(di);
++}
++
++static void reverse_dping_alarm_cb(struct alarm *alarm, ktime_t now)
++{
++	struct idtp9418_device_info *di = container_of(
++		alarm, struct idtp9418_device_info, reverse_dping_alarm);
++
++	dev_info(di->dev,
++		 "Reverse Dping Alarm Triggered %lld, is_charging=%d\n",
++		 ktime_to_ms(now), di->is_charging);
++	idtp9418_reverse_stop(di);
++}
++
++#define EPT_FATAL_MASK \
++	(EPT_FOD | EPT_CMD | EPT_OCP | EPT_OVP | EPT_LVP | EPT_OTP | EPT_POCP)
++
++static void reverse_ept_type_get_work(struct work_struct *work)
++{
++	struct idtp9418_device_info *di = container_of(
++		work, struct idtp9418_device_info, reverse_ept_type_work.work);
++	int rc;
++	u8 buf[2] = { 0 };
++	u16 ept_val;
++
++	rc = idtp9418_read_buffer(di, REG_EPT_TYPE, buf, 2);
++	if (rc < 0) {
++		dev_err(di->dev, "read tx ept type error: %d\n", rc);
++		return;
++	}
++
++	ept_val = buf[0] | (buf[1] << 8);
++	dev_info(di->dev, "tx ept type: 0x%04x\n", ept_val);
++
++	if (!ept_val)
++		return;
++
++	if (ept_val & EPT_FATAL_MASK) {
++		dev_info(di->dev, "TX mode in ept, disable reverse charging\n");
++		idtp9418_reverse_stop(di);
++	} else if (ept_val & EPT_CEP_TIMEOUT) {
++		dev_info(di->dev, "recheck ping state\n");
++	}
++}
++
++static void idtp9418_hall_irq_work(struct work_struct *work)
++{
++	struct idtp9418_device_info *di = container_of(
++		work, struct idtp9418_device_info, hall_irq_work.work);
++
++	if (!di->is_attached)
++		goto out;
++
++	idtp9418_set_reverse_gpio(di, true);
++	idtp9418_reverse_charge_enable(di);
++	idtp9418_push_event(di, IDTP9418_STATE_ATTACHING);
++	alarm_start_timer(&di->reverse_dping_alarm,
++			  ms_to_ktime(REVERSE_DPING_CHECK_DELAY_MS), true);
++out:
++	pm_relax(di->dev);
++}
++
++static int idtp9418_pen_dock_notifier_callback(struct notifier_block *nb,
++					       unsigned long event, void *data)
++{
++	struct idtp9418_device_info *di =
++		container_of(nb, struct idtp9418_device_info, pen_dock_nb);
++
++	di->is_attached = event;
++	pm_stay_awake(di->dev);
++	schedule_delayed_work(&di->hall_irq_work, 0);
++
++	return NOTIFY_OK;
++}
++
++static irqreturn_t idtp9418_irq_handler(int irq, void *dev_id)
++{
++	struct idtp9418_device_info *di = dev_id;
++
++	pm_stay_awake(di->dev);
++	schedule_delayed_work(&di->irq_work, msecs_to_jiffies(10));
++	return IRQ_HANDLED;
++}
++
++static bool reverse_need_irq_cleared(struct idtp9418_device_info *di, u32 val)
++{
++	u8 int_buf[4];
++	u32 int_val;
++
++	if (idtp9418_read_buffer(di, REG_SYS_INT, int_buf, 4) < 0)
++		return false;
++	int_val = int_buf[0] | (int_buf[1] << 8) | (int_buf[2] << 16) |
++		  (int_buf[3] << 24);
++	if (int_val && int_val == val)
++		return true;
++	return false;
++}
++
++static void idtp9418_irq_work(struct work_struct *work)
++{
++	struct idtp9418_device_info *di =
++		container_of(work, struct idtp9418_device_info, irq_work.work);
++	u8 int_buf[4] = { 0 };
++	u8 clr_buf[4] = { 0xFF, 0xFF, 0xFF, 0xFF };
++	u32 int_val;
++
++	if (gpiod_get_value(di->irq_gpiod))
++		goto out;
++
++	if (idtp9418_read_buffer(di, REG_SYS_INT, int_buf, 4) < 0)
++		goto out;
++
++	if (!di->is_reverse_mode)
++		goto out;
++
++	reverse_clrInt(di, int_buf, 4);
++	int_val = int_buf[0] | (int_buf[1] << 8) | (int_buf[2] << 16) |
++		  (int_buf[3] << 24);
++
++	msleep(5);
++	if (reverse_need_irq_cleared(di, int_val)) {
++		reverse_clrInt(di, clr_buf, 4);
++		msleep(5);
++	}
++
++	if (int_val & INT_EPT_TYPE)
++		schedule_delayed_work(&di->reverse_ept_type_work, 0);
++
++	if (int_val & INT_GET_DPING) {
++		dev_info(di->dev, "TRX get dping, disable reverse charging\n");
++		idtp9418_reverse_stop(di);
++	}
++
++	if (int_val & INT_START_DPING) {
++		alarm_start_timer(&di->reverse_chg_alarm,
++				  ms_to_ktime(REVERSE_CHG_CHECK_DELAY_MS), true);
++		alarm_cancel(&di->reverse_dping_alarm);
++	}
++
++	if (int_val & INT_GET_CFG)
++		alarm_cancel(&di->reverse_chg_alarm);
++
++	if (int_val & INT_GET_BLE_ADDR) {
++		idtp9418_get_pen_mac(di);
++		schedule_delayed_work(&di->charge_monitor_work,
++				      msecs_to_jiffies(1500));
++	}
++
++out:
++	pm_relax(di->dev);
++}
++
++static int idtp9418_pinctrl_init(struct idtp9418_device_info *di)
++{
++	struct pinctrl *pinctrl = devm_pinctrl_get(di->dev);
++	struct pinctrl_state *pins_active;
++
++	if (IS_ERR(pinctrl)) {
++		dev_err(di->dev, "failed to get pinctrl\n");
++		return PTR_ERR(pinctrl);
++	}
++	pins_active = pinctrl_lookup_state(pinctrl, "idt_active");
++	if (IS_ERR(pins_active)) {
++		dev_err(di->dev, "failed to get active pinctrl state\n");
++		return PTR_ERR(pins_active);
++	}
++	return pinctrl_select_state(pinctrl, pins_active);
++}
++
++static int idtp9418_parse_dt(struct idtp9418_device_info *di)
++{
++	di->irq_gpiod = devm_gpiod_get(di->dev, "idt,irq", GPIOD_IN);
++	if (IS_ERR(di->irq_gpiod)) {
++		dev_err(di->dev, "get irq gpio failed: %ld\n",
++			PTR_ERR(di->irq_gpiod));
++		return PTR_ERR(di->irq_gpiod);
++	}
++
++	di->reverse_gpiod =
++		devm_gpiod_get(di->dev, "idt,reverse-enable", GPIOD_OUT_LOW);
++	if (IS_ERR(di->reverse_gpiod)) {
++		dev_err(di->dev, "get reverse gpio failed: %ld\n",
++			PTR_ERR(di->reverse_gpiod));
++		return PTR_ERR(di->reverse_gpiod);
++	}
++
++	di->reverse_boost_en_gpiod = devm_gpiod_get(
++		di->dev, "idt,reverse-boost-enable", GPIOD_OUT_LOW);
++	if (IS_ERR(di->reverse_boost_en_gpiod)) {
++		dev_err(di->dev, "get reverse_boost_enable gpio failed: %ld\n",
++			PTR_ERR(di->reverse_boost_en_gpiod));
++		return PTR_ERR(di->reverse_boost_en_gpiod);
++	}
++
++	return 0;
++}
++
++static int idtp9418_irq_request(struct idtp9418_device_info *di)
++{
++	int irq = gpiod_to_irq(di->irq_gpiod);
++	int ret;
++
++	if (irq < 0) {
++		dev_err(di->dev, "gpiod_to_irq failed: %d\n", irq);
++		return irq;
++	}
++	ret = devm_request_irq(di->dev, irq, idtp9418_irq_handler,
++			       IRQF_TRIGGER_FALLING, IDT_DRIVER_NAME, di);
++	if (ret < 0) {
++		dev_err(di->dev, "request irq failed: %d\n", ret);
++		return ret;
++	}
++	return enable_irq_wake(irq);
++}
++
++static int idtp9418_get_property(struct power_supply *psy,
++				 enum power_supply_property psp,
++				 union power_supply_propval *val)
++{
++	struct idtp9418_device_info *di = power_supply_get_drvdata(psy);
++
++	switch (psp) {
++	case POWER_SUPPLY_PROP_CAPACITY:
++		if (!di->is_attached)
++			return 0;
++		val->intval = di->reverse_pen_soc;
++		if (val->intval < 0)
++			val->intval = 0;
++		return 0;
++	case POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD:
++		val->intval = di->charge_limit;
++		return 0;
++	case POWER_SUPPLY_PROP_ONLINE:
++		val->intval = di->is_charging;
++		return 0;
++	default:
++		return -EINVAL;
++	}
++}
++
++static int idtp9418_property_is_writeable(struct power_supply *psy,
++					  enum power_supply_property psp)
++{
++	return psp == POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD;
++}
++
++static int idtp9418_set_property(struct power_supply *psy,
++				 enum power_supply_property psp,
++				 const union power_supply_propval *val)
++{
++	struct idtp9418_device_info *di = power_supply_get_drvdata(psy);
++
++	if (psp == POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD) {
++		if (val->intval < 0 || val->intval > 95)
++			return -EINVAL;
++		di->charge_limit = val->intval;
++		dev_info(di->dev, "Charge limit set to %d%%\n",
++			 di->charge_limit);
++		return 0;
++	}
++	return -EINVAL;
++}
++
++static void idtp9418_cancel_works(struct idtp9418_device_info *di)
++{
++	/* unregister first: it waits for a callback that is already running */
++	pen_dock_unregister_notifier(&di->pen_dock_nb);
++	cancel_delayed_work_sync(&di->irq_work);
++	cancel_delayed_work_sync(&di->hall_irq_work);
++	cancel_delayed_work_sync(&di->reverse_ept_type_work);
++	cancel_delayed_work_sync(&di->charge_monitor_work);
++}
++
++static int idtp9418_probe(struct i2c_client *client)
++{
++	struct idtp9418_device_info *di;
++	struct i2c_adapter *adapter = to_i2c_adapter(client->dev.parent);
++	struct power_supply_config idtp_cfg = { 0 };
++	struct power_supply_desc *psy_desc;
++	int ret = 0;
++
++	if (!i2c_check_functionality(adapter, I2C_FUNC_SMBUS_BYTE))
++		return -EIO;
++
++	di = devm_kzalloc(&client->dev, sizeof(*di), GFP_KERNEL);
++	if (!di)
++		return -ENOMEM;
++
++	di->dev = &client->dev;
++	di->reverse_pen_soc = 255;
++	di->charge_limit = LIMIT_SOC;
++	di->is_charging = false;
++	di->is_attached = false;
++	di->is_reverse_mode = false;
++	di->charge_monitor_first = true;
++
++	di->regmap = devm_regmap_init_i2c(client, &i2c_idtp9418_regmap_config);
++	if (IS_ERR(di->regmap)) {
++		dev_err(&client->dev, "Failed to init regmap: %ld\n",
++			PTR_ERR(di->regmap));
++		return PTR_ERR(di->regmap);
++	}
++
++	INIT_DELAYED_WORK(&di->irq_work, idtp9418_irq_work);
++	INIT_DELAYED_WORK(&di->hall_irq_work, idtp9418_hall_irq_work);
++	INIT_DELAYED_WORK(&di->reverse_ept_type_work,
++			  reverse_ept_type_get_work);
++	INIT_DELAYED_WORK(&di->charge_monitor_work,
++			  idtp9418_charge_monitor_work);
++	alarm_init(&di->reverse_dping_alarm, ALARM_BOOTTIME,
++		   reverse_dping_alarm_cb);
++	alarm_init(&di->reverse_chg_alarm, ALARM_BOOTTIME,
++		   reverse_chg_alarm_cb);
++	init_waitqueue_head(&di->wait_queue);
++
++	ret = kfifo_alloc(&di->kfifo, IDTP_KFIFO_SIZE, GFP_KERNEL);
++	if (ret) {
++		dev_err(di->dev, "Failed to allocate kfifo\n");
++		return ret;
++	}
++
++	device_init_wakeup(&client->dev, true);
++	i2c_set_clientdata(client, di);
++
++	ret = idtp9418_parse_dt(di);
++	if (ret < 0)
++		goto cleanup;
++
++	ret = idtp9418_pinctrl_init(di);
++	if (ret < 0)
++		goto cleanup;
++
++	ret = idtp9418_irq_request(di);
++	if (ret < 0)
++		goto cleanup;
++
++	psy_desc = devm_kzalloc(&client->dev, sizeof(*psy_desc), GFP_KERNEL);
++	if (!psy_desc) {
++		ret = -ENOMEM;
++		goto cleanup;
++	}
++	psy_desc->name = IDT_DRIVER_NAME;
++	psy_desc->type = POWER_SUPPLY_TYPE_WIRELESS;
++	psy_desc->properties = idtp9418_props;
++	psy_desc->num_properties = ARRAY_SIZE(idtp9418_props);
++	psy_desc->get_property = idtp9418_get_property;
++	psy_desc->set_property = idtp9418_set_property;
++	psy_desc->property_is_writeable = idtp9418_property_is_writeable;
++
++	idtp_cfg.drv_data = di;
++	di->psy = devm_power_supply_register(&client->dev, psy_desc, &idtp_cfg);
++	if (IS_ERR(di->psy)) {
++		dev_err(&client->dev, "Failed to register power supply\n");
++		ret = PTR_ERR(di->psy);
++		goto cleanup;
++	}
++
++	idtp9418_global_di = di;
++
++	ret = misc_register(&idtp9418_miscdev);
++	if (ret < 0) {
++		dev_err(&client->dev, "Failed to register misc device\n");
++		goto cleanup;
++	}
++
++	dev_info(di->dev, "idtp9418 probe success\n");
++
++	/*
++	 * Pen dock detection lives in the pen dock driver, which owns the hall
++	 * lines. Register only once everything else is up, because the attach
++	 * path reports through the power supply.
++	 */
++	di->pen_dock_nb.notifier_call = idtp9418_pen_dock_notifier_callback;
++	ret = pen_dock_register_notifier(&di->pen_dock_nb);
++	if (ret)
++		dev_warn(di->dev, "register pen dock notifier failed: %d\n",
++			 ret);
++
++	/*
++	 * The dock lines are level held, so a pen that is already docked when
++	 * this driver loads produced no edge and the notifier will not fire
++	 * for it. Apply the current state once.
++	 */
++	di->is_attached = pen_dock_is_docked();
++	if (di->is_attached)
++		schedule_delayed_work(&di->hall_irq_work, 0);
++
++	return 0;
++
++cleanup:
++	idtp9418_cancel_works(di);
++	kfifo_free(&di->kfifo);
++	return ret;
++}
++
++static void idtp9418_remove(struct i2c_client *client)
++{
++	struct idtp9418_device_info *di = i2c_get_clientdata(client);
++
++	misc_deregister(&idtp9418_miscdev);
++	idtp9418_global_di = NULL;
++	idtp9418_cancel_works(di);
++	kfifo_free(&di->kfifo);
++}
++
++static const struct i2c_device_id idtp9418_id[] = {
++	{ IDT_DRIVER_NAME, 0 },
++	{}
++};
++
++static const struct of_device_id idt_match_table[] = {
++	{ .compatible = "idt,p9418" },
++	{}
++};
++MODULE_DEVICE_TABLE(i2c, idtp9418_id);
++
++static struct i2c_driver idtp9418_driver = {
++	.driver = {
++		.name = IDT_DRIVER_NAME,
++		.of_match_table = idt_match_table,
++	},
++	.probe = idtp9418_probe,
++	.remove = idtp9418_remove,
++	.id_table = idtp9418_id,
++};
++
++module_i2c_driver(idtp9418_driver);
++MODULE_DESCRIPTION("IDTP9418 Reverse Charging Driver");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/power/supply/idtp9418.h b/drivers/power/supply/idtp9418.h
+new file mode 100644
+index 000000000..babc57327
+--- /dev/null
++++ b/drivers/power/supply/idtp9418.h
+@@ -0,0 +1,221 @@
++#ifndef __IDTP9148_H__
++#define __IDTP9148_H__
++
++#define IDT_DRIVER_NAME "idtp9418"
++#define IDT_I2C_ADDR 0x3b
++
++#define HSCLK 60000
++
++#define ADJUST_METE_MV 35
++#define IDTP9220_DELAY 2000
++#define CHARGING_FULL 100
++#define CHARGING_NEED 95
++
++/* status low regiter bits define */
++#define STATUS_VOUT_ON (1 << 7)
++#define STATUS_VOUT_OFF (1 << 6)
++#define STATUS_TX_DATA_RECV (1 << 4)
++#define STATUS_OV_TEMP (1 << 2)
++#define STATUS_OV_VOL (1 << 1)
++#define STATUS_OV_CURR (1 << 0)
++
++#define OVER_EVENT_OCCUR (STATUS_OV_TEMP | STATUS_OV_VOL | STATUS_OV_CURR)
++#define TOGGLE_LDO_ON_OFF (1 << 1)
++
++/* interrupt register bits define */
++#define INT_RXREADY (1 << 22)
++#define INT_POWER_LOSS (1 << 21)
++#define INT_OVERCURRENT_HIGH (1 << 20)
++#define RENEG_FAIL (1 << 19)
++#define RENEG_SUCCESS (1 << 18)
++#define INT_RPP_READ (1 << 17)
++#define INT_EXT5V_FAIL (1 << 16)
++#define INT_VSWITCH_FAIL (1 << 15)
++#define INT_SLEEPMODE (1 << 14)
++#define INT_IDAUTH_SUCESS (1 << 13)
++#define INT_IDAUTH_FAIL (1 << 12)
++#define INT_SEND_SUCESS (1 << 11)
++#define INT_SEND_TIMEOUT (1 << 10)
++#define INT_AUTH_SUCESS (1 << 9)
++#define INT_AUTH_FAIL (1 << 8)
++#define INT_VOUT_OFF (1 << 7)
++#define INT_VOUT_ON (1 << 6)
++#define INT_MODE_CHANGE (1 << 5)
++#define INT_TX_DATA_RECV (1 << 4)
++#define INT_VSWITCH_SUCESS (1 << 3)
++#define INT_OV_TEMP (1 << 2)
++#define INT_OV_VOL (1 << 1)
++#define INT_OV_CURR (1 << 0)
++
++/*TRX int bits define*/
++#define INT_GET_BLE_ADDR (1 << 8)
++#define INT_INIT_TX (1 << 7)
++#define INT_GET_DPING (1 << 6)
++#define INT_GET_PPP (1 << 5)
++#define INT_GET_CFG (1 << 4)
++#define INT_GET_ID (1 << 3)
++#define INT_GET_SS (1 << 2)
++#define INT_START_DPING (1 << 1)
++#define INT_EPT_TYPE (1 << 0)
++
++#define TX_TOGGLE BIT(6) // toggle work mode(148K or 190K)
++#define TX_FOD_EN BIT(5) // enable FOD
++#define TX_WD BIT(4) // enable WD
++#define TX_SEND_FSK BIT(3) // SEND_FSK
++#define TX_DIS BIT(2) // disable tx
++#define TX_CLRINT BIT(1) // clr int
++#define TX_EN BIT(0) // enable tx mode
++
++/* used registers define */
++#define REG_CHIP_ID_L 0x0000
++#define REG_CHIP_ID_H 0x0001
++#define REG_CHIP_REV 0x0002
++#define REG_CTM_ID 0x0003
++#define REG_OTPFWVER_ADDR 0x0004 // OTP firmware version
++#define REG_EPRFWVER_ADDR 0x001c // EEPROM firmware version
++#define REG_SYS_INT_CLR 0x0028 // int clear
++#define REG_SYS_INT 0x0030 // interrupt
++#define REG_STATUS_L 0x0034
++#define REG_STATUS_H 0x0035
++#define REG_INTR_L 0x0036
++#define REG_INTR_H 0x0037
++#define REG_INTR_EN_L 0x0038
++#define REG_INTR_EN_H 0x0039
++#define REG_CHG_STATUS 0x003A
++#define REG_ADC_VOUT_L 0x003C
++#define REG_ADC_VOUT_H 0x003D
++#define REG_VOUT_SET 0x003E
++#define REG_VRECT_ADJ 0x003F
++#define REG_ADC_VRECT 0x0040
++#define REG_RX_LOUT_L 0x0044
++#define REG_RX_LOUT_H 0x0045
++#define REG_RX_DIE_TEMP 0x0046
++#define REG_FREQ_ADDR \
++	0x0048 // Operating Frequency, Fop(KHz) = 64 * 6000 /value * 256)
++#define REG_ILIM_SET 0x004A
++#define REG_SIGNAL_STRENGTH 0x004B
++#define REG_WPC_MODE 0x004D
++#define REG_SSCMND 0x004e // Command Register, COM (0x4E)
++#define REG_RX_RESET 0x004F
++#define REG_PROPPKT \
++	0x0050 // Proprietary Packet Header Register, PPP_Header (0x50)
++#define REG_PPPDATA \
++	0x0051 // PPP Data Value Register(0X51, 0x52, 0x53, 0x54, 0x55)
++#define REG_SSINTCLR 0x0056 // Interrupt Clear Registers, INT_Clear_L (0x56)
++#define REG_BCHEADER 0x0058 // Back Channel Packet Register (0x58)
++#define REG_BCDATA \
++	0x0059 // Back Channel Packet Register (0x59, 0x5A, 0x5B, 0x5C)
++#define REG_FC_VOLTAGE_L 0x0078 // Fast Charging Voltage Register
++#define REG_FC_VOLTAGE_H 0x0079
++#define REG_REGULATOR_L 0x000C
++#define REG_REGULATOR_H 0x000d
++#define REG_POWER_MAX 0x0084 // Get the TX power on EPP mode.
++#define REG_TX_TYPE 0x00A2 // Get the TX type.
++#define REG_BLE_FLAG 0x00A4 // Get the rx ble flag.
++#define REG_CEP 0x00A5 // Get the CEP.
++#define REG_RPP 0x00A6 // Get the RPP.
++#define REG_MAX_POWER 0x008E
++#define REG_OCP_CONFIG 0x00F1
++#define REG_TEMPTER 0x00F2
++
++/*add for reverse charge*/
++#define REG_EPT_TYPE 0x0074
++#define REG_TX_CMD 0x0076
++#define REG_TX_DATA 0x0078
++#define REG_WROK_MODE 0x007B
++#define REG_VRECT_TAEGET 0x0090
++#define REG_FOD_LOW 0x0092
++#define REG_FOD_HIGH 0x0093
++#define REG_MAC_ADDR 0x00be
++
++#define REG_REVERSE_IIN_LOW 0x006e
++#define REG_REVERSE_IIN_HIGH 0x006f
++#define REG_REVERSE_VIN_LOW 0x0070
++#define REG_REVERSE_VIN_HIGH 0x0071
++#define REG_REVERSE_TEMP 0x007a
++
++#define EPT_POCP BIT(15)
++#define EPT_OTP BIT(14)
++#define EPT_FOD BIT(13)
++#define EPT_LVP BIT(12)
++#define EPT_OVP BIT(11)
++#define EPT_OCP BIT(10)
++#define EPT_RPP_TIMEOUT BIT(9)
++#define EPT_CEP_TIMEOUT BIT(8)
++#define EPT_CMD BIT(0)
++
++#define REG_EXTERNAL_5V 0x00dc // external 5v enable
++
++// RX -> TX
++#define PROPRIETARY18 0x18
++#define PROPRIETARY28 0x28
++#define PROPRIETARY38 0x38
++#define PROPRIETARY48 0x48
++#define PROPRIETARY58 0x58
++
++// bitmap for customer command
++#define BC_NONE 0x00
++#define BC_SET_FREQ 0x03
++#define BC_GET_FREQ 0x04
++#define BC_READ_FW_VER 0x05
++#define BC_READ_Iin 0x06
++#define BC_READ_Vin 0x07
++#define BC_SET_Vin 0x0a
++
++#define BC_ADAPTER_TYPE 0x0b
++#define BC_RESET 0x0c
++#define BC_READ_I2C 0x0d
++#define BC_WRITE_I2C 0x0e
++#define BC_VI2C_INIT 0x10
++#define BC_RX_ID_AUTH 0x3b
++#define BC_TX_COMPATIBLE_HWID 0x3f
++#define BC_TX_HWID 0x4c
++#define BC_TX_TOGGLE 0xc4
++#define CMD_GET_BLEMAC_2_0 0xb6
++#define CMD_GET_BLEMAC_5_3 0xb7
++#define CMD_FACOTRY_REVERSE 0x30
++
++#define NORMAL_MODE 0x1
++#define TAPER_MODE 0x2
++#define FULL_MODE 0x3
++#define RECHG_MODE 0x4
++
++// fw version to update
++#define FW_VERSION 0x1
++
++// add for crc verify
++#define CRC_VERIFY_LOW 0xB5
++#define CRC_VERIFY_HIGH 0xA9
++
++// add for reverse fod
++#define REVERSE_FOD 500
++
++/*CLRPOWERGOOD BIT(10), upper byte is 0x8*/
++#define CLRPOWERGOOD 0x04
++// bitmap for status flags
++// 1: indicates a pending interrupt for LDO Vout state change – from OFF to ON
++#define VOUTCHANGED BIT(7) // Stat_Vout_ON
++// 1: indicates a pending interrupt for TX Data Received. (Change from “No Received Data” state to “Data Received” state)
++#define TXDATARCVD BIT(4) // TX Data Received
++
++// bitmap for SSCmnd register 0x4e
++#define VSWITCH BIT(7)
++// If AP sets this bit to "1" then IDTP9220 M0 clears the interrupt corresponding to the bit(s) which has a value of “1”
++#define CLRINT BIT(5) // Clear Interrupt
++// If AP sets this bit to "1" then IDTP9220 M0 toggles LDO output once (from on to off, or from off to on), and then sets this bit to “0”
++#define LDOTGL BIT(1) // Toggle LDO On/OFF
++// If AP sets this bit to “1” then IDTP9220 M0 sends the Proprietary Packet
++#define SENDPROPP BIT(0) //  SEND RX Data
++
++#define SEND_DEVICE_AUTH BIT(2)
++
++#define REVERSE_DPING_CHECK_DELAY_MS 1000
++#define REVERSE_CHG_CHECK_DELAY_MS 1000
++#define CHARGE_MONITOR_INTERVAL (2 * HZ)
++#define IDTP9418_STATE_ATTACHING 1
++#define IDTP9418_STATE_COMPLETE  2
++#define IDTP_KFIFO_SIZE 128
++#define LIMIT_SOC 85
++#define MAC_LEN 6
++
++#endif
+diff --git a/include/linux/pen_dock.h b/include/linux/pen_dock.h
+new file mode 100644
+index 000000000..9c9743afd
+--- /dev/null
++++ b/include/linux/pen_dock.h
+@@ -0,0 +1,61 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * Pen dock (magnetic stylus attachment) state.
++ *
++ * The stylus parks on the side of the tablet, held there by magnets, and is
++ * charged while it sits there. Two hall sensors next to the park position
++ * pull their output low while the pen is attached.
++ *
++ * That state is a board level fact several drivers need: the touchscreen has
++ * to keep its pen sensing off while the pen is parked (a docked pen disturbs
++ * the digitizer), and the wireless charger has to start charging it. Instead
++ * of having every consumer request the same GPIOs, the pen dock driver owns
++ * the lines and hands out the state, either on demand or through the
++ * notifier below.
++ */
++
++#ifndef _LINUX_PEN_DOCK_H
++#define _LINUX_PEN_DOCK_H
++
++#include <linux/errno.h>
++#include <linux/notifier.h>
++#include <linux/types.h>
++
++/* notifier event, also the argument to pen_dock_register_notifier() users */
++enum pen_dock_event {
++	PEN_DOCK_UNDOCKED = 0,
++	PEN_DOCK_DOCKED = 1,
++};
++
++#if IS_ENABLED(CONFIG_PEN_DOCK)
++
++bool pen_dock_is_docked(void);
++
++int pen_dock_register_notifier(struct notifier_block *nb);
++int pen_dock_unregister_notifier(struct notifier_block *nb);
++
++#else /* !CONFIG_PEN_DOCK */
++
++/*
++ * Without the pen dock driver there is nothing to detect, so report the pen
++ * as undocked: consumers then keep the behaviour they have on boards without
++ * a pen dock at all.
++ */
++static inline bool pen_dock_is_docked(void)
++{
++	return false;
++}
++
++static inline int pen_dock_register_notifier(struct notifier_block *nb)
++{
++	return -ENODEV;
++}
++
++static inline int pen_dock_unregister_notifier(struct notifier_block *nb)
++{
++	return -ENODEV;
++}
++
++#endif /* CONFIG_PEN_DOCK */
++
++#endif /* _LINUX_PEN_DOCK_H */
+-- 
+2.56.1
+

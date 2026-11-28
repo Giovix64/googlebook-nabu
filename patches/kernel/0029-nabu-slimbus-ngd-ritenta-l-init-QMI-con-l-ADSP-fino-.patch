@@ -1,0 +1,38 @@
+From e8e936b46a1913759a61949d74815c9465064478 Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Sat, 28 Nov 2026 05:14:48 +0100
+Subject: [PATCH 29/42] nabu: slimbus ngd: ritenta l'init QMI con l'ADSP (fino
+ a 10 volte)
+
+---
+ drivers/slimbus/qcom-ngd-ctrl.c | 14 +++++++++++++-
+ 1 file changed, 13 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/slimbus/qcom-ngd-ctrl.c b/drivers/slimbus/qcom-ngd-ctrl.c
+index f8d033a28..5b18cebe7 100644
+--- a/drivers/slimbus/qcom-ngd-ctrl.c
++++ b/drivers/slimbus/qcom-ngd-ctrl.c
+@@ -1328,7 +1328,19 @@ static int qcom_slim_ngd_runtime_resume(struct device *dev)
+ static int qcom_slim_ngd_enable(struct qcom_slim_ngd_ctrl *ctrl, bool enable)
+ {
+ 	if (enable) {
+-		int ret = qcom_slim_qmi_init(ctrl, false);
++		int ret, tries = 0;
++
++		/*
++		 * gbos-nabu: sul Pad 5 il servizio SLIMbus dell'ADSP a volte non risponde subito dopo
++		 * l'avvio (select_inst -> -ETIMEDOUT) e senza nuovi tentativi la scheda audio non parte.
++		 */
++		do {
++			ret = qcom_slim_qmi_init(ctrl, false);
++			if (!ret)
++				break;
++			dev_warn(ctrl->dev, "qmi init fail (tentativo %d), ret:%d\n", tries + 1, ret);
++			msleep(1000);
++		} while (++tries < 10);
+ 
+ 		if (ret) {
+ 			dev_err(ctrl->dev, "qmi init fail, ret:%d, state:%d\n",
+-- 
+2.56.1
+

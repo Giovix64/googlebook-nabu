@@ -1,0 +1,41 @@
+# Xiaomi Pad 5 (nabu, SM8150) sopra il kernel GKI android16-6.12 di Google.
+# Si applica DOPO gki_defconfig + db845c_gki.fragment (board AOSP di riferimento
+# Qualcomm, che abilita già come moduli lo stack comune: SPMI, RPMh, GENI, UFS-QCOM,
+# DRM_MSM, QRTR, remoteproc, ath10k_snoc, QDSP6...).
+# Qui solo ciò che serve in più per SM8150 e per le periferiche di nabu.
+
+# --- SoC SM8150 ---
+CONFIG_PINCTRL_SM8150=m
+CONFIG_SM_GCC_8150=m
+CONFIG_SM_GPUCC_8150=m
+CONFIG_SM_VIDEOCC_8150=m
+CONFIG_SM_DISPCC_8250=m
+CONFIG_INTERCONNECT_QCOM_SM8150=m
+CONFIG_QCOM_CLK_RPMH=m
+
+# --- periferiche di nabu già presenti nel kernel 6.12 ---
+CONFIG_BACKLIGHT_KTZ8866=m
+CONFIG_TYPEC_MUX_FSA4480=m
+CONFIG_SND_SOC_CS35L41_I2C=m
+
+CONFIG_QCOM_RMTFS_MEM=m
+
+# --- driver portati dal ramo nabu 6.14.11 (vedi scripts/kernel/port_nabu_drivers.sh) ---
+CONFIG_DRM_PANEL_NOVATEK_NT36523=m
+CONFIG_TOUCHSCREEN_NT36523_SPI=m
+CONFIG_CHARGER_LN8000=m
+CONFIG_BATTERY_QCOM_FG=m
+CONFIG_CHARGER_QCOM_SMB2=m
+CONFIG_SND_SOC_SM8150=m
+
+# --- allineamento al kernel di Google (che è compilato con CONFIG_RUST=y) ---
+# Cambiano gli hash kCFI di ogni funzione e il formato delle modversions:
+# senza, i nostri moduli verrebbero bloccati dal CFI o rifiutati al caricamento.
+CONFIG_CFI_ICALL_NORMALIZE_INTEGERS=y
+CONFIG_EXTENDED_MODVERSIONS=y
+
+# notifier DRM di Xiaomi (pannello <-> touch), come modulo: vedi port_nabu_notifier.py
+CONFIG_DRM_MI_NOTIFIER=m
+CONFIG_PEN_DOCK=m
+CONFIG_CHARGER_IDTP9418=m
+CONFIG_LEDS_QCOM_FLASH=m

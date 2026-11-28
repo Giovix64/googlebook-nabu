@@ -1,0 +1,14 @@
+diff --git a/src/util/u_gralloc/u_gralloc_fallback.c b/src/util/u_gralloc/u_gralloc_fallback.c
+index 44fb32d..d0f02c5 100644
+--- a/src/util/u_gralloc/u_gralloc_fallback.c
++++ b/src/util/u_gralloc/u_gralloc_fallback.c
+@@ -153,6 +153,9 @@ fallback_gralloc_get_buffer_info(struct u_gralloc *gralloc,
+       /* This UBWC flag was introduced in a5xx. */
+       bool ubwc = hnd->handle->data[hnd->handle->numFds + 1] & 0x08000000;
+       out->modifier = ubwc ? DRM_FORMAT_MOD_QCOM_COMPRESSED : DRM_FORMAT_MOD_LINEAR;
++   } else {
++      /* gbos-nabu: minigbm (backend dumb) alloca solo buffer lineari */
++      out->modifier = DRM_FORMAT_MOD_LINEAR;
+    }
+ #endif
+ 

@@ -1,0 +1,29 @@
+From b31def1c548c6014ef9a579ebe33752e158016da Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Sat, 28 Nov 2026 04:45:14 +0100
+Subject: [PATCH 25/42] nabu: cs35l41: scritture I2C a blocchi da 4 KB (timeout
+ GENI col firmware DSP)
+
+---
+ sound/soc/codecs/cs35l41-lib.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/sound/soc/codecs/cs35l41-lib.c b/sound/soc/codecs/cs35l41-lib.c
+index 1702f2604..d8ecd0f3f 100644
+--- a/sound/soc/codecs/cs35l41-lib.c
++++ b/sound/soc/codecs/cs35l41-lib.c
+@@ -747,6 +747,11 @@ struct regmap_config cs35l41_regmap_i2c = {
+ 	.readable_reg = cs35l41_readable_reg,
+ 	.precious_reg = cs35l41_precious_reg,
+ 	.cache_type = REGCACHE_MAPLE,
++	/*
++	 * gbos-nabu: il firmware DSP viene scritto in blocchi fino a ~20 KB; su I2C a 100 kHz servono ~1,8 s,
++	 * oltre il timeout di 1 s del controller Qualcomm GENI (-ETIMEDOUT). A pezzi da 4 KB (~0,4 s) passa.
++	 */
++	.max_raw_write = 4096,
+ };
+ EXPORT_SYMBOL_GPL(cs35l41_regmap_i2c);
+ 
+-- 
+2.56.1
+

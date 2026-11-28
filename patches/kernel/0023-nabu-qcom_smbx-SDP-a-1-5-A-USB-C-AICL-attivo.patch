@@ -1,0 +1,25 @@
+From c795354cb64221f8ae4bfe8b14a3a0460ecb5a60 Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Sat, 28 Nov 2026 03:50:58 +0100
+Subject: [PATCH 23/42] nabu: qcom_smbx: SDP a 1,5 A (USB-C, AICL attivo)
+
+---
+ drivers/power/supply/qcom_smbx.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/power/supply/qcom_smbx.c b/drivers/power/supply/qcom_smbx.c
+index ce124b8d8..e83feb5b4 100644
+--- a/drivers/power/supply/qcom_smbx.c
++++ b/drivers/power/supply/qcom_smbx.c
+@@ -192,7 +192,7 @@ enum smb_generation {
+ #define STAT_CFG					0x690
+ #define STAT_SW_OVERRIDE_CFG_BIT			BIT(6)
+ 
+-#define SDP_CURRENT_UA					500000
++#define SDP_CURRENT_UA					1500000	/* nabu: solo USB-C, i caricatori risultano spesso SDP; AICL protegge le sorgenti deboli */
+ #define CDP_CURRENT_UA					1500000
+ #define DCP_CURRENT_UA					1500000
+ #define CURRENT_MAX_UA					DCP_CURRENT_UA
+-- 
+2.56.1
+

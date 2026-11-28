@@ -1,0 +1,27 @@
+From 2778e22233d4c07618f3a8889fe8f45f5f0e2913 Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Sat, 28 Nov 2026 10:02:40 +0100
+Subject: [PATCH 41/42] nabu: idtp9418: tipo power_supply UNKNOWN (niente falsa
+ animazione di ricarica)
+
+---
+ drivers/power/supply/idtp9418.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/power/supply/idtp9418.c b/drivers/power/supply/idtp9418.c
+index 4a2204945..63e344ba1 100644
+--- a/drivers/power/supply/idtp9418.c
++++ b/drivers/power/supply/idtp9418.c
+@@ -639,7 +639,8 @@ static int idtp9418_probe(struct i2c_client *client)
+ 		goto cleanup;
+ 	}
+ 	psy_desc->name = IDT_DRIVER_NAME;
+-	psy_desc->type = POWER_SUPPLY_TYPE_WIRELESS;
++	/* gbos-nabu: non WIRELESS, altrimenti Android crede che si carichi il tablet (animazione di ricarica) */
++	psy_desc->type = POWER_SUPPLY_TYPE_UNKNOWN;
+ 	psy_desc->properties = idtp9418_props;
+ 	psy_desc->num_properties = ARRAY_SIZE(idtp9418_props);
+ 	psy_desc->get_property = idtp9418_get_property;
+-- 
+2.56.1
+
