@@ -4,9 +4,15 @@ The first public release of the port of **Googlebook OS** (Google's Android 17 d
 **Xiaomi Pad 5 (nabu)**: Google's signed GKI 6.12 kernel, open-source drivers, full desktop UI with GPU
 acceleration.
 
-> ⚠️ **Sources only.** Googlebook OS is proprietary Google software, so this release does not ship system
-> images: you build them from the official Googlebook images with the scripts in this repository
-> (see the README). The web installer is attached and works with the images you build.
+### 📥 How to install
+1. Download **all the files** below into one folder: `installer.html`, `manifest.json`, `boot.img`,
+   `vendor_boot.img` and `super.img.000` … `super.img.008` (≈3.7 GB).
+2. Open **`installer.html`** with Google Chrome or Microsoft Edge on a computer.
+3. Follow the steps: choose the download folder (files are verified with SHA-256), put the tablet in
+   FASTBOOT (Volume Down + Power), connect it and press **Install**. The full log is shown live.
+
+Requirements: **unlocked bootloader**, battery above 50%. A clean install **erases all data**; choose
+*Update* to keep it when the tablet already runs this port.
 
 ### ✨ Highlights
 - **Desktop UI at 1600×2560 @ 120 Hz**, landscape by default, fluid thanks to **Turnip** (Mesa Vulkan 1.3 on

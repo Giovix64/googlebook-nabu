@@ -165,7 +165,7 @@ const T = {
     s1agree: "I understand the risks and that a clean install erases all data on the tablet.",
     feats: ["GPU (Turnip / Adreno 640)", "Wi-Fi", "Touch & Xiaomi pen", "Pen wireless charging", "Speakers", "Keyboard cover", "Safe battery charging", "Rotate & Flashlight tiles"],
     s2Title: "Choose the installer folder",
-    s2Text: "Select the folder that contains this page (with the images folder inside). The browser will say it is \"uploading\" the files: nothing leaves your computer, the files are only checked.",
+    s2Text: "Select the folder where you downloaded the release files (or the folder with the images folder inside). The browser will say it is \"uploading\" the files: nothing leaves your computer, the files are only checked.",
     s2Btn: "Choose folder…",
     s3Title: "Connect the tablet in fastboot mode",
     s3a: "Turn the tablet off.",
@@ -186,7 +186,7 @@ const T = {
     doneText: "The tablet is restarting. The first start takes a few minutes (Mi logo, then the Googlebook animation). You can unplug the cable.",
     footer: "Googlebook OS port for Xiaomi Pad 5 · ported by Giovix64 (AI help) · not affiliated with Google or Xiaomi",
     checking: (a, b) => `Checking files… ${a} of ${b}`, filesOk: n => `✔ ${n}: all files are intact`,
-    notFolder: "This is not the installer folder: images/manifest.json not found.",
+    notFolder: "manifest.json not found: choose the folder with the downloaded files.",
     missing: n => "Missing file: images/" + n, wrongSize: n => "Incomplete file: images/" + n + " (download it again).",
     damaged: n => "Damaged file: images/" + n + " (download it again).",
     notNabu: p => `This is not a Xiaomi Pad 5 (found "${p || "unknown"}"). Nothing was changed.`,
@@ -210,7 +210,7 @@ const T = {
     s1agree: "Ho capito i rischi e che l'installazione pulita cancella tutti i dati del tablet.",
     feats: ["GPU (Turnip / Adreno 640)", "Wi-Fi", "Touch e penna Xiaomi", "Ricarica wireless penna", "Altoparlanti", "Tastiera cover", "Ricarica sicura", "Tile Ruota e Torcia"],
     s2Title: "Scegli la cartella dell'installer",
-    s2Text: "Seleziona la cartella che contiene questa pagina (con dentro la cartella images). Il browser dirà che sta \"caricando\" i file: non escono dal computer, vengono solo verificati.",
+    s2Text: "Seleziona la cartella dove hai scaricato i file della release (o quella con dentro la cartella images). Il browser dirà che sta \"caricando\" i file: non escono dal computer, vengono solo verificati.",
     s2Btn: "Scegli cartella…",
     s3Title: "Collega il tablet in modalità fastboot",
     s3a: "Spegni il tablet.",
@@ -231,7 +231,7 @@ const T = {
     doneText: "Il tablet si sta riavviando. Il primo avvio richiede qualche minuto (logo Mi, poi l'animazione Googlebook). Puoi scollegare il cavo.",
     footer: "Port di Googlebook OS per Xiaomi Pad 5 · ported by Giovix64 (AI help) · non affiliato a Google o Xiaomi",
     checking: (a, b) => `Verifica dei file… ${a} di ${b}`, filesOk: n => `✔ ${n}: tutti i file sono integri`,
-    notFolder: "Questa non è la cartella dell'installer: images/manifest.json non trovato.",
+    notFolder: "manifest.json non trovato: scegli la cartella con i file scaricati.",
     missing: n => "File mancante: images/" + n, wrongSize: n => "File incompleto: images/" + n + " (scaricalo di nuovo).",
     damaged: n => "File danneggiato: images/" + n + " (scaricalo di nuovo).",
     notNabu: p => `Questo non è uno Xiaomi Pad 5 (trovato "${p || "sconosciuto"}"). Non è stato modificato nulla.`,
@@ -255,7 +255,7 @@ const T = {
     s1agree: "我了解相关风险，并知道全新安装会清除平板上的所有数据。",
     feats: ["GPU（Turnip / Adreno 640）", "Wi-Fi", "触控与小米手写笔", "手写笔无线充电", "扬声器", "键盘保护套", "安全充电", "旋转与手电筒快捷开关"],
     s2Title: "选择安装程序文件夹",
-    s2Text: "选择包含此页面的文件夹（其中有 images 文件夹）。浏览器会提示正在“上传”文件：文件不会离开你的电脑，只会进行校验。",
+    s2Text: "选择你下载发布文件的文件夹（或包含 images 文件夹的文件夹）。浏览器会提示正在“上传”文件：文件不会离开你的电脑，只会进行校验。",
     s2Btn: "选择文件夹…",
     s3Title: "以 Fastboot 模式连接平板",
     s3a: "关闭平板。",
@@ -276,7 +276,7 @@ const T = {
     doneText: "平板正在重启。首次启动需要几分钟（先显示小米标志，然后是 Googlebook 动画）。现在可以拔下数据线。",
     footer: "小米平板 5 的 Googlebook OS 移植版 · ported by Giovix64 (AI help) · 与 Google 或小米无关",
     checking: (a, b) => `正在校验文件… ${a} / ${b}`, filesOk: n => `✔ ${n}：所有文件完好`,
-    notFolder: "这不是安装程序文件夹：未找到 images/manifest.json。",
+    notFolder: "未找到 manifest.json：请选择包含已下载文件的文件夹。",
     missing: n => "缺少文件：images/" + n, wrongSize: n => "文件不完整：images/" + n + "（请重新下载）。",
     damaged: n => "文件已损坏：images/" + n + "（请重新下载）。",
     notNabu: p => `这不是小米平板 5（检测到“${p || "未知"}”）。未做任何更改。`,
@@ -323,8 +323,11 @@ async function sha256(file) {
 }
 async function loadFolder(fileList) {
   const map = {};
-  for (const f of fileList) { const p = f.webkitRelativePath.split("/"); const i = p.lastIndexOf("images");
-    if (i >= 0 && i === p.length - 2) map[p[p.length - 1]] = f; }
+  // file in images/ (cartella della release costruita in locale) oppure tutti nella stessa cartella
+  // (download dalla release di GitHub)
+  for (const f of fileList) { const p = f.webkitRelativePath.split("/"); const name = p[p.length - 1];
+    const inImages = p.length >= 2 && p[p.length - 2] === "images";
+    if (inImages || p.length === 2 || !map[name]) map[name] = f; }
   if (!map["manifest.json"]) throw new Error(t("notFolder"));
   const m = JSON.parse(await map["manifest.json"].text());
   const names = Object.keys(m.files); let done = 0;

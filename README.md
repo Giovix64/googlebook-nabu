@@ -26,11 +26,12 @@ mainline display, touch, Wi-Fi and audio, **Turnip** (Mesa) for the Adreno 640 G
 
 ## Installing
 
-There is **no prebuilt image** in this repository: Googlebook OS is Google's proprietary software, so you
-build the images yourself from the official Googlebook (Dell XPS, `mica`) images — see *Building*.
-The build produces a `release/` folder; open its **`installer.html`** in Google Chrome or Microsoft Edge:
-a step-by-step web installer (English, Italiano, 中文) that flashes the tablet over WebUSB and shows the full
+Download all the files of the [latest release](https://github.com/Giovix64/googlebook-nabu/releases/latest)
+into one folder and open **`installer.html`** in Google Chrome or Microsoft Edge: a step-by-step web installer
+(English, Italiano, 中文) that verifies the files, flashes the tablet over WebUSB and shows the full
 installation log. Requirements: unlocked bootloader, battery above 50%.
+
+You can also build the images yourself from the official Googlebook (Dell XPS, `mica`) images — see *Building*.
 
 ## Building (overview)
 
@@ -73,10 +74,10 @@ Wi-Fi e audio mainline, **Turnip** (Mesa) per la GPU Adreno 640.
 Progetto amatoriale e sperimentale di **Giovix64**, realizzato con l'aiuto di un assistente IA. Nessuna
 affiliazione con Google, Dell o Xiaomi.
 
-Il repository **non contiene immagini precompilate**: Googlebook OS è software proprietario di Google, quindi
-le immagini si costruiscono partendo da quelle ufficiali del Googlebook (vedi *Building*). Il build produce
-una cartella `release/` con **`installer.html`**: si apre con Chrome o Edge, guida passo passo (inglese,
-italiano, cinese) e mostra il log completo dell'installazione. Il diario di sviluppo completo è in
+**Installazione:** scarica tutti i file dell'[ultima release](https://github.com/Giovix64/googlebook-nabu/releases/latest)
+nella stessa cartella e apri **`installer.html`** con Chrome o Edge: guida passo passo (inglese, italiano,
+cinese), verifica i file e mostra il log completo dell'installazione. Requisiti: bootloader sbloccato,
+batteria oltre il 50%. Il diario di sviluppo completo è in
 `docs/DEVLOG-it.md`.
 
 ---
@@ -88,6 +89,6 @@ italiano, cinese) e mostra il log completo dell'installazione. Il diario di svil
 以及用于 Adreno 640 GPU 的 **Turnip**（Mesa）。
 由 **Giovix64** 开发的业余实验项目，在 AI 助手的帮助下完成。与 Google、Dell 或小米无关。
 
-本仓库 **不包含预编译镜像**：Googlebook OS 是 Google 的专有软件，需要根据官方 Googlebook 镜像自行构建
-（见 *Building*）。构建会生成包含 **`installer.html`** 的 `release/` 文件夹：使用 Chrome 或 Edge 打开，
-按步骤操作（英语、意大利语、中文），并显示完整的安装日志。
+**安装：** 将[最新发布](https://github.com/Giovix64/googlebook-nabu/releases/latest)中的所有文件下载到同一个文件夹，
+使用 Chrome 或 Edge 打开 **`installer.html`**：按步骤操作（英语、意大利语、中文），校验文件并显示完整的安装日志。
+要求：Bootloader 已解锁，电量高于 50%。
