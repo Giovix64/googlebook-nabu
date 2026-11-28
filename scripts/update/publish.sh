@@ -47,7 +47,7 @@ openssl pkeyutl -sign -inkey "$KEY" -rawin -in "$OUT/latest.json" -out "$OUT/lat
 openssl pkeyutl -verify -pubin -inkey "$(dirname "$0")/update_pub.pem" -rawin \
   -in "$OUT/latest.json" -sigfile "$OUT/latest.json.sig" >/dev/null && echo "firma ok"
 
-SSH=(ssh -p 23 -o BatchMode=yes)
+SSH=(ssh -p 23)   # la passphrase della chiave SSH la chiede ssh (o usa ssh-agent)
 R="$SB_USER@$SB_HOST"
 echo "== carico $VER su $SB_HOST:$SB_DIR/$VER/"
 "${SSH[@]}" "$R" mkdir -p "$SB_DIR/$VER" 2>/dev/null || true
