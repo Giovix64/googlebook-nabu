@@ -46,3 +46,8 @@ In addition to `DSP1 Preload Switch` and `Digital PCM Volume` (`817` = 0 dB), th
 - **DSP Routing:** `DSP RX1 Source = ASPRX1`, `DSP RX2 Source = ASPRX2`, `ASPRX1 Slot Position = 4`, `ASPRX2 Slot Position = 5`, `ASPTX Ref = Ref` (in `DSP` mode)
 - **Protection / Boost:** `Boost Class-H Tracking Enable = 1`, `Boost Target Voltage = 0`, `DRE DRE Switch = 1`, `PCM Soft Ramp = 4ms`, `AMP PCM Gain = 18`, `VPBR Config = 33575688`, `Noise Gate Config = 16245`
 - **Firmware / Delta:** `DSP1 Firmware = Protection`, `Fast Use Case Delta File`, `Fast Use Case Switch Enable = 1`
+
+## 5. Status vs `v0.4.12` Release
+Inspecting `vendor_b.img` from `googlebook-nabu-v0.4.12` (newer than `main`):
+- **Already implemented in `v0.4.12`:** `{BL,BR,TL,TR}-cs35l41-dsp1-spk-prot.bin` in `/vendor/firmware/cirrus/`, reading `/mnt/vendor/persist/audio/cs35l41_cal_*.txt`, writing `CAL_R`/`CAL_AMBIENT`/`CAL_STATUS`/`CAL_CHECKSUM`, and switching `PCM Source = DSP`.
+- **Still missing in `v0.4.12`:** `{BL,BR,TL,TR}-{music,voice,misc}.txt` delta files, `Channel Swap` (`TR/BR=On`, `TL/BL=Off`), `DSP RX1/RX2 Source`, `ASPRX1/2 Slot Position`, `ASPTX1..4 Slot Position`, `ASPTX Ref`, `Boost Class-H Tracking Enable`, `DRE DRE Switch`, `VPBR Config`, `Noise Gate Config`, `AMP PCM Gain`, and `QUAT_TDM_RX_0` `SampleRate`/`Channels`/`Format`.
