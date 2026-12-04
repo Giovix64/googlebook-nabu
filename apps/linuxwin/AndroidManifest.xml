@@ -3,7 +3,7 @@
      App separata dal Device helper: in modalità desktop il launcher di Googlebook riporta davanti una finestra già
      aperta dello stesso pacchetto invece di aprire un'altra icona dello stesso pacchetto. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.gbos.linuxwindows"
-    android:versionCode="1" android:versionName="1.0">
+    android:versionCode="2" android:versionName="1.1">
     <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="35" />
     <!-- solo app con la stessa firma (Device helper) si collegano e aprono le finestre -->
     <permission android:name="com.gbos.linuxwindows.BIND" android:protectionLevel="signature" />

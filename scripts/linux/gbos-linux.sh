@@ -163,6 +163,7 @@ ensure_nsroot() {
 }
 
 kill_inside() {   # processi con la radice nel contenitore (chroot) o nel suo namespace di mount
+  pkill -f "gbos-touchdev $ROOT/run/gbos-touch" 2>/dev/null   # touchscreen virtuale (lato Android)
   NSP=$(nsroot_pid); MNT=""; [ -n "$NSP" ] && MNT=$(readlink /proc/$NSP/ns/mnt)
   for p in /proc/[0-9]*; do
     if [ "$(readlink $p/root 2>/dev/null)" = "$ROOT" ] || { [ -n "$MNT" ] && [ "$(readlink $p/ns/mnt 2>/dev/null)" = "$MNT" ]; }; then
@@ -230,7 +231,7 @@ first_setup() {   # una sola volta dopo l'installazione: utente, gruppi di Andro
   apt_p 20 90 base install -y --no-install-recommends \
     sudo locales bash-completion ca-certificates less nano procps curl socat xkb-data \
     openbox mesa-vulkan-drivers libgl1-mesa-dri librsvg2-bin dbus pulseaudio libasound2-plugins \
-    xvfb libxtst6 libxdamage1 libxfixes3 || return 1
+    xvfb libxtst6 libxdamage1 libxfixes3 xserver-xorg-core xserver-xorg-video-dummy xserver-xorg-input-evdev || return 1
   # app grafiche: Xvfb + gbos-wm (finestre separate), openbox (ripiego Termux:X11), GPU con zink su Turnip,
   # rsvg-convert per le icone del launcher
   # apt può finire "bene" anche senza rete (indici mancanti): configurazione completa solo con i programmi presenti
@@ -267,6 +268,76 @@ start_desktop_services() {
 
 # Finestre separate: Xvfb su :0 (schermo virtuale 6144x3840: griglia di celle, una per finestra) e gbos-wm in un
 # ciclo (ripartono da soli). Il ponte verso Termux:X11 e openbox non servono (gbos-wm è il gestore finestre).
+# touchscreen virtuale per Xorg: gbos-touchdev (lato Android, root) crea il dispositivo uinput e legge i tocchi di
+# gbos-wm dal FIFO /run/gbos-touch; il suo nodo evdev si ricrea dentro Debian come /dev/input/gbos-touch
+start_touchdev() {
+  if ! pgrep -f "gbos-touchdev $ROOT/run/gbos-touch" >/dev/null 2>&1; then
+    rm -f $ROOT/run/gbos-touch.dev
+    /vendor/etc/gbos-linux/gbos-touchdev $ROOT/run/gbos-touch 6144 3840 $ROOT/run/gbos-touch.dev >> $LOG 2>&1 &
+    i=0; while [ ! -s $ROOT/run/gbos-touch.dev ] && [ $i -lt 20 ]; do sleep 0.25; i=$((i + 1)); done
+  fi
+  [ -s $ROOT/run/gbos-touch.dev ] || { log "touchscreen virtuale non creato"; return 1; }
+  set -- $(cat $ROOT/run/gbos-touch.dev)
+  mkdir -p $ROOT/dev/input && chmod 755 $ROOT/dev/input
+  rm -f $ROOT/dev/input/gbos-touch && mknod -m 666 $ROOT/dev/input/gbos-touch c "$1" "$2"
+}
+
+xorg_conf() {
+  mkdir -p $ROOT/etc/X11
+  cat > $ROOT/etc/X11/xorg.conf <<'XORG'
+# gbos-linux: Xorg per le finestre separate delle app Linux. Schermo virtuale come Xvfb (3x3 celle da 2048x1280),
+# solo il touchscreen virtuale di gbos-touchdev (multitouch vero), preso in esclusiva. Riscritto a ogni avvio.
+Section "ServerFlags"
+    Option "AutoAddDevices" "false"
+    Option "AutoEnableDevices" "false"
+    Option "DontVTSwitch" "true"
+    Option "AllowMouseOpenFail" "true"
+    Option "BlankTime" "0"
+    Option "StandbyTime" "0"
+    Option "SuspendTime" "0"
+    Option "OffTime" "0"
+EndSection
+Section "Device"
+    Identifier "dummy"
+    Driver "dummy"
+    VideoRam 262144
+EndSection
+Section "Monitor"
+    Identifier "monitor"
+    HorizSync 5.0-1000.0
+    VertRefresh 5.0-200.0
+    Modeline "6144x3840" 240.00 6144 6150 6160 6200 3840 3841 3842 3860 +hsync +vsync
+EndSection
+Section "Screen"
+    Identifier "screen"
+    Device "dummy"
+    Monitor "monitor"
+    DefaultDepth 24
+    SubSection "Display"
+        Depth 24
+        Virtual 6144 3840
+        Modes "6144x3840"
+    EndSubSection
+EndSection
+Section "InputDevice"
+    Identifier "touch"
+    Driver "evdev"
+    Option "Device" "/dev/input/gbos-touch"
+    Option "GrabDevice" "on"
+EndSection
+Section "ServerLayout"
+    Identifier "layout"
+    Screen "screen"
+    InputDevice "touch"
+EndSection
+# niente DRI2: il driver dummy non lo supporta e Mesa (zink con LIBGL_KOPPER_DRI2) ripiegava su llvmpipe
+Section "Extensions"
+    Option "DRI2" "Disable"
+EndSection
+XORG
+  chmod 644 $ROOT/etc/X11/xorg.conf
+}
+
 display_windows() {
   # app delle finestre Linux (com.gbos.linuxwindows, separata dal Device helper: vedi apps/linuxwin)
   AUID=$(cmd package list packages -U --user "$AUSER" com.gbos.linuxwindows 2>/dev/null | \
@@ -279,19 +350,36 @@ display_windows() {
   }
   pkill -f "socat UNIX-LISTEN:/tmp/.X11-unix/X0" 2>/dev/null
   pkill -f "gbos-openbox-loop" 2>/dev/null; pkill -f "/usr/bin/openbox" 2>/dev/null
-  if ! pgrep -f "^Xvfb :0 " >/dev/null 2>&1; then
-    # senza MIT-SHM: le app OpenGL in software (llvmpipe, es. SuperTuxKart) consegnano i fotogrammi con la memoria
-    # condivisa e su Xvfb restavano nere; con XPutImage si vedono
+  # touch vero: Xorg (driver dummy, schermo virtuale come Xvfb) + touchscreen virtuale gbos-touchdev (uinput, preso in
+  # esclusiva da Xorg: Android non lo vede). Senza Xorg in Debian: Xvfb, dito = mouse; Xorg si installa per il prossimo avvio.
+  XS=Xvfb
+  [ -x $ROOT/usr/lib/xorg/Xorg ] && [ -f $ROOT/usr/lib/xorg/modules/drivers/dummy_drv.so ] && \
+    [ -f $ROOT/usr/lib/xorg/modules/input/evdev_drv.so ] && [ -x /vendor/etc/gbos-linux/gbos-touchdev ] && XS=Xorg
+  if ! pgrep -f "^Xvfb :0 |^/usr/lib/xorg/Xorg :0 " >/dev/null 2>&1; then
     inside sh -c 'mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix && rm -f /tmp/.X11-unix/X0 /tmp/.X0-lock'
-    inside /usr/sbin/runuser -u $U -- Xvfb :0 -screen 0 6144x3840x24 -nolisten tcp -nolisten local -extension MIT-SHM >> $LOG 2>&1 &
-    i=0; while [ ! -S $ROOT/tmp/.X11-unix/X0 ] && [ $i -lt 20 ]; do sleep 0.5; i=$((i + 1)); done
-    [ -S $ROOT/tmp/.X11-unix/X0 ] || { log "Xvfb non partito"; return 1; }
+    if [ $XS = Xorg ]; then
+      start_touchdev && xorg_conf || XS=Xvfb
+    fi
+    if [ $XS = Xorg ]; then
+      # senza MIT-SHM: con la memoria condivisa le app in software (llvmpipe) restavano nere
+      inside /usr/sbin/runuser -u $U -- /usr/lib/xorg/Xorg :0 -nolisten tcp -nolisten local -extension MIT-SHM \
+        -noreset -novtswitch -keeptty -logfile /tmp/Xorg.0.log >> $LOG 2>&1 &
+    else
+      inside /usr/sbin/runuser -u $U -- Xvfb :0 -screen 0 6144x3840x24 -nolisten tcp -nolisten local -extension MIT-SHM >> $LOG 2>&1 &
+      if [ ! -f $R/.xorg-tried ] && [ -x $ROOT/usr/bin/apt-get ]; then
+        touch $R/.xorg-tried
+        ( DEBIAN_FRONTEND=noninteractive inside apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends \
+            xserver-xorg-core xserver-xorg-video-dummy xserver-xorg-input-evdev >> $LOG 2>&1 && log "Xorg installato (touch dal prossimo avvio)" ) &
+      fi
+    fi
+    i=0; while [ ! -S $ROOT/tmp/.X11-unix/X0 ] && [ $i -lt 30 ]; do sleep 0.5; i=$((i + 1)); done
+    [ -S $ROOT/tmp/.X11-unix/X0 ] || { log "$XS non partito"; return 1; }
   fi
   if ! pgrep -f "gbos-wm-loop" >/dev/null 2>&1; then
     inside /usr/sbin/runuser -u $U -- env DISPLAY=:0 sh -c \
       ": gbos-wm-loop; while :; do /usr/local/lib/gbos/gbos-wm $AUID; sleep 1; done" >> $LOG 2>&1 &
   fi
-  log "finestre separate: Xvfb :0 + gbos-wm (app $AUID)"
+  log "finestre separate: $XS :0 + gbos-wm (app $AUID)"
 }
 
 # Tema scuro/chiaro delle app Linux come quello di Android ($R/theme = dark|light, dal Device helper via gbos-ota):

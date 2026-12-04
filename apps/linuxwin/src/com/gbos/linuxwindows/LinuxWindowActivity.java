@@ -189,6 +189,8 @@ public class LinuxWindowActivity extends Activity {
         }
 
         private int x(MotionEvent e) { return Math.max(0, Math.round(e.getX() / SCALE)); }
+        private int px(MotionEvent e, int i) { return Math.max(0, Math.round(e.getX(i) / SCALE)); }
+        private int py(MotionEvent e, int i) { return Math.max(0, Math.round(e.getY(i) / SCALE)); }
         private int y(MotionEvent e) { return Math.max(0, Math.round(e.getY() / SCALE)); }
 
         // tocco col dito come su un tablet: tocco breve = clic, dito che scorre = rotella (scorrimento), pressione
@@ -215,6 +217,26 @@ public class LinuxWindowActivity extends Activity {
                         wm.send(LinuxWm.MOTION, id, x(e), y(e)); break;
                     case MotionEvent.ACTION_BUTTON_PRESS: wm.send(LinuxWm.BUTTON, id, button(e.getActionButton()), 1); break;
                     case MotionEvent.ACTION_BUTTON_RELEASE: wm.send(LinuxWm.BUTTON, id, button(e.getActionButton()), 0); break;
+                    default: break;
+                }
+                return true;
+            }
+            if (wm.touch && e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) {   // real multitouch for the app
+                int a = e.getActionMasked(), k = e.getActionIndex();
+                switch (a) {
+                    case MotionEvent.ACTION_DOWN: requestFocus(); // fallthrough
+                    case MotionEvent.ACTION_POINTER_DOWN:
+                        wm.send(LinuxWm.TOUCH, id, 0, e.getPointerId(k), px(e, k), py(e, k)); break;
+                    case MotionEvent.ACTION_MOVE:
+                        for (int p = 0; p < e.getPointerCount(); p++)
+                            wm.send(LinuxWm.TOUCH, id, 1, e.getPointerId(p), px(e, p), py(e, p));
+                        break;
+                    case MotionEvent.ACTION_UP: case MotionEvent.ACTION_POINTER_UP:
+                        wm.send(LinuxWm.TOUCH, id, 2, e.getPointerId(k), px(e, k), py(e, k)); break;
+                    case MotionEvent.ACTION_CANCEL:
+                        for (int p = 0; p < e.getPointerCount(); p++)
+                            wm.send(LinuxWm.TOUCH, id, 3, e.getPointerId(p), px(e, p), py(e, p));
+                        break;
                     default: break;
                 }
                 return true;

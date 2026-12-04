@@ -28,9 +28,11 @@ import java.util.Map;
  * Dalla finestra Android tornano dimensione, tocchi, tasti e testo. Protocollo: vedi scripts/linux/gbos-wm/gbos-wm.c.
  */
 final class LinuxWm {
-    static final int NEW = 1, GONE = 2, TITLE = 3, FRAME = 4, SIZE = 5;
+    static final int NEW = 1, GONE = 2, TITLE = 3, FRAME = 4, SIZE = 5, CAPS = 6;
     static final int RESIZE = 101, MOTION = 102, BUTTON = 103, KEY = 104, TEXT = 105, CLOSE = 106, FOCUS = 107,
-            SCROLL = 108;
+            SCROLL = 108, TOUCH = 109;
+    /** The X server has a real touchscreen (Xorg + gbos-touchdev): fingers go as touches, not as a mouse. */
+    volatile boolean touch;
 
     /** Stato di una finestra Linux (letto dall'attività). */
     static final class Win {
@@ -101,6 +103,7 @@ final class LinuxWm {
             in.readFully(buf, 0, len);
             ByteBuffer b = ByteBuffer.wrap(buf, 0, len).order(ByteOrder.LITTLE_ENDIAN);
             switch (type) {
+                case CAPS: touch = (b.getInt() & 1) != 0; break;
                 case NEW: {
                     int id = b.getInt(), w = b.getInt(), h = b.getInt();
                     String[] s = strings(buf, 12, len);

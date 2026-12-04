@@ -25,6 +25,8 @@
 #include <X11/Xutil.h>
 #include <X11/XKBlib.h>
 #include <X11/extensions/XTest.h>
+#include <sys/stat.h>
+#include <fcntl.h>
 #include <X11/extensions/Xdamage.h>
 #include <X11/extensions/Xfixes.h>
 #include <errno.h>
@@ -46,8 +48,8 @@
 #define CELL_H 1280
 #define MAXW (COLS * ROWS)
 
-enum { M_NEW = 1, M_GONE, M_TITLE, M_FRAME, M_SIZE };
-enum { M_RESIZE = 101, M_MOTION, M_BUTTON, M_KEY, M_TEXT, M_CLOSE, M_FOCUS, M_SCROLL };
+enum { M_NEW = 1, M_GONE, M_TITLE, M_FRAME, M_SIZE, M_CAPS };
+enum { M_RESIZE = 101, M_MOTION, M_BUTTON, M_KEY, M_TEXT, M_CLOSE, M_FOCUS, M_SCROLL, M_TOUCH };
 
 struct win {
     Window w;          /* 0 = cella libera */
@@ -60,6 +62,16 @@ static Window root;
 static int sock = -1;
 static struct win wins[MAXW];
 static Atom a_delete, a_protocols, a_netname, a_utf8, a_transient;
+
+/* touch vero: FIFO del touchscreen virtuale (gbos-touchdev, letto da Xorg). Senza: l'app emula il mouse. */
+static int touch_fd = -1;
+static const char *touch_path(void) { const char *p = getenv("GBOS_TOUCH_FIFO"); return p ? p : "/run/gbos-touch"; }
+static int touch_available(void) { struct stat st; return stat(touch_path(), &st) == 0 && S_ISFIFO(st.st_mode); }
+static void touch_line(const char *l) {
+    if (touch_fd < 0) touch_fd = open(touch_path(), O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+    if (touch_fd < 0) return;
+    if (write(touch_fd, l, strlen(l)) < 0) { close(touch_fd); touch_fd = -1; }
+}
 static uid_t app_uid;
 
 static int cell_x(int i) { return (i % COLS) * CELL_W; }
@@ -279,6 +291,16 @@ static void handle(uint32_t type, uint8_t *d, uint32_t n) {
             for (; dx < 0; dx++) { XTestFakeButtonEvent(dpy, 6, True, 0); XTestFakeButtonEvent(dpy, 6, False, 0); }
         }
         break;
+    case M_TOUCH:   /* win, azione (0 giù, 1 sposta, 2 su, 3 annulla), id dito, x, y nella finestra */
+        if (i >= 0 && n >= 20) {
+            char l[96];
+            int x = cell_x(i) + (int)u[3], y = cell_y(i) + (int)u[4];
+            if (u[1] == 0) { XRaiseWindow(dpy, wins[i].w); XSetInputFocus(dpy, wins[i].w, RevertToPointerRoot, CurrentTime); XFlush(dpy); }
+            if (u[1] >= 2) snprintf(l, sizeof(l), "u %u\n", u[2]);
+            else snprintf(l, sizeof(l), "%c %u %d %d\n", u[1] == 0 ? 'd' : 'm', u[2], x, y);
+            touch_line(l);
+        }
+        break;
     case M_KEY: if (n >= 8) key((KeySym)u[0], (int)u[1]); break;
     case M_TEXT: text((char *)d, n); break;
     case M_FOCUS:
@@ -369,7 +391,11 @@ int main(int argc, char **argv) {
         if (sock < 0 && now_ms() - retry > 1000) {
             retry = now_ms();
             connect_app();
-            if (sock >= 0) for (int i = 0; i < MAXW; i++) if (wins[i].w) announce(i);
+            if (sock >= 0) {
+                uint32_t caps = touch_available() ? 1 : 0;   /* bit 0: touch vero (M_TOUCH) */
+                msg(M_CAPS, &caps, 4, NULL, 0);
+                for (int i = 0; i < MAXW; i++) if (wins[i].w) announce(i);
+            }
         }
         while (XPending(dpy)) {
             XEvent e; XNextEvent(dpy, &e);

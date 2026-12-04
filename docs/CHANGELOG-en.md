@@ -1,6 +1,9 @@
 ## 1.0.1
 - Linux app store (GNOME Software with Flathub): if you skipped it in the setup, the welcome back screen offers it, and you can install it any time from Settings for tablet > Linux
 - Fixed: a big empty box in Settings for tablet > Linux after tapping Install
+- Linux apps use the graphics processor again (games like SuperTuxKart run smoothly)
+- Real multitouch in Linux apps: games show their touch controls, and apps get touch gestures
+- Google's Terminal app (it can't run on this tablet) is hidden: use the Linux Terminal
 - Device helper 2.6.2
 ## 0.99.9
 - A new look for the setup, the welcome back screen, System update and Settings for tablet, in the Googlebook OS style: big expressive type, shapes that move and morph, grouped settings and new switches
