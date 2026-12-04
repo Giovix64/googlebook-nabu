@@ -206,6 +206,17 @@ qs_tiles() {
   [ -n "$qn" ] && [ "$qn" != "$qc" ] && $CMD statusbar set-tiles "$qn" </dev/null >/dev/null 2>&1
   mkdir -p /data/vendor/gbos; touch /data/vendor/gbos/qs-tiles-1-$qu
 }
+
+# Terminale di Google (VmTerminalApp, nell'APEX della virtualizzazione): sul Pad 5 non può partire (niente
+# virtualizzazione) e c'è il nostro Terminale Linux. Disattivato una volta per utente, dopo il setup.
+gterm_off() {
+  qu=$($CMD activity get-current-user </dev/null 2>/dev/null)
+  case $qu in ""|*[!0-9]*) return 0 ;; esac
+  [ -f /data/vendor/gbos/gterm-off-$qu ] && return 0
+  [ "$($CMD settings get --user "$qu" secure user_setup_complete </dev/null 2>/dev/null)" = 1 ] || return 0
+  $CMD package disable --user "$qu" com.android.virtualization.terminal </dev/null >/dev/null 2>&1
+  mkdir -p /data/vendor/gbos; touch /data/vendor/gbos/gterm-off-$qu
+}
 # lettura di un file senza processi (cat ogni secondo teneva sveglia la CPU): rd <file> -> $R ("" se manca)
 rd() { R=; [ -f "$1" ] && read -r R < "$1"; return 0; }
 booted() { [ "${booted_ok:-}" = 1 ] && return 0; [ "$(getprop sys.boot_completed)" = 1 ] && booted_ok=1; }
@@ -316,7 +327,7 @@ while true; do
   # ogni 5 secondi (o subito se la modalità cambia): pochi processi in più a schermo acceso
   tick=$(( (${tick:-0} + 1) % 5 ))
   qtick=$(( (${qtick:-0} + 1) % 60 ))      # ogni minuto, finché non è fatto per l'utente attuale
-  [ $qtick = 1 ] && booted && qs_tiles
+  [ $qtick = 1 ] && booted && { qs_tiles; gterm_off; }
   if [ "$mode" != "${last_mode:-}" ] || [ $tick = 0 ]; then
     booted && power_enforce "$mode" && last_mode=$mode
   fi

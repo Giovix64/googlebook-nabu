@@ -75,6 +75,9 @@ if [ "$(id -u)" = 5900 ]; then
   export PULSE_SERVER=unix:$XDG_RUNTIME_DIR/gbos-pulse
 fi
 export MESA_LOADER_DRIVER_OVERRIDE=zink
+# finestre separate (Xvfb, senza DRI3): zink presenta con la WSI di Vulkan; senza questa variabile OpenGL
+# ripiegava su llvmpipe (CPU) o non partiva (GLX). Con: Turnip, Adreno 640.
+export LIBGL_KOPPER_DRI2=1
 export MESA_VK_WSI_DEBUG=sw
 # kernel senza System V IPC (prima del kernel Flathub): memoria condivisa e semafori emulati (app Qt 5 come
 # OpenBoard), MIT-SHM di Qt spento. Con il System V vero l'emulazione va tolta: i suoi segmenti esistono solo nel
