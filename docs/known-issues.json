@@ -120,6 +120,15 @@
       "since": "0.99",
       "fixed": null,
       "workaround": "restart the tablet"
+    },
+    {
+      "id": "speaker-crackle-high-volume",
+      "severity": "minor",
+      "area": "Sound",
+      "title": "The speakers sometimes crackle at high volume",
+      "since": "0.4.37",
+      "fixed": null,
+      "workaround": "keep the volume a bit lower"
     }
   ]
 }
