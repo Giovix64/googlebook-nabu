@@ -1,0 +1,63 @@
+From ba6a3572d2b2bdd5c80031c5721865620a33f1ea Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Tue, 1 Dec 2026 09:34:32 +0100
+Subject: [PATCH] nabu: dpu, voto di tensione e clock del display sempre
+ insieme (panico SError allo spegnimento dello schermo)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+pstore (console-ramoops) del reset: Kernel panic - Asynchronous SError Interrupt nel composer, writel in
+dpu_hw_setup_clk_force_ctrl <- dpu_plane_sspp_update_pipe <- commit_planes, subito dopo la disattivazione del CRTC.
+dpu_core_perf_crtc_update con nessun CRTC attivo chiamava dev_pm_opp_set_rate(dev, 0): toglie il voto MMCX ma lascia
+il clock MDP alla frequenza precedente, a metà commit -> registri MDP scritti a piena frequenza con la tensione al
+minimo di dispcc (low_svs). Ora senza CRTC il voto resta (lo toglie la sospensione runtime insieme ai clock) e
+dpu_runtime_resume ripristina frequenza e voto prima di riaccendere i clock.
+---
+ drivers/gpu/drm/msm/disp/dpu1/dpu_core_perf.c | 10 ++++++++++
+ drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c       |  8 ++++++++
+ 2 files changed, 18 insertions(+)
+
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_core_perf.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_core_perf.c
+index 260accc15..f9fa9241d 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_core_perf.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_core_perf.c
+@@ -384,6 +384,16 @@ int dpu_core_perf_crtc_update(struct drm_crtc *crtc,
+ 		trace_dpu_core_perf_update_clk(kms->dev, !crtc->enabled, clk_rate);
+ 
+ 		clk_rate = min(clk_rate, kms->perf.max_core_clk_rate);
++		/*
++		 * gbos-nabu: no CRTC left enabled. dev_pm_opp_set_rate(dev, 0) drops the MMCX performance vote but
++		 * leaves the MDP core clock at its previous (possibly high) rate, and this runs in the middle of the
++		 * commit: the plane updates that follow wrote MDP registers at full clock on a rail lowered to the
++		 * dispcc floor (low_svs) -> asynchronous SError, kernel panic when the screen turned off (Pad 5,
++		 * dpu_plane_sspp_update_pipe -> setup_clk_force_ctrl). Keep rate and vote together; the runtime
++		 * suspend drops both once the hardware is idle.
++		 */
++		if (!clk_rate)
++			return 0;
+ 		ret = dev_pm_opp_set_rate(&kms->pdev->dev, clk_rate);
+ 		if (ret) {
+ 			DPU_ERROR("failed to set core clock rate %llu\n", clk_rate);
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c
+index 9bcae53c4..bd405e3e9 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c
+@@ -1422,6 +1422,14 @@ static int __maybe_unused dpu_runtime_resume(struct device *dev)
+ 
+ 	ddev = dpu_kms->dev;
+ 
++	/*
++	 * gbos-nabu: the runtime suspend dropped the performance vote but the clocks keep their last rate: restore
++	 * rate and MMCX vote before enabling them, or the register writes below (and in the first commit) run the
++	 * MDP at that rate on an under-volted rail (SError on wake).
++	 */
++	if (dpu_kms->perf.core_clk_rate)
++		dev_pm_opp_set_rate(dev, dpu_kms->perf.core_clk_rate);
++
+ 	rc = clk_bulk_prepare_enable(dpu_kms->num_clocks, dpu_kms->clocks);
+ 	if (rc) {
+ 		DPU_ERROR("clock enable failed rc:%d\n", rc);
+-- 
+2.56.1
+

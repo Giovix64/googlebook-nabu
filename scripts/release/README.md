@@ -10,9 +10,11 @@ Experimental project by **Giovix64** (made with the help of an AI assistant). Us
 installation log).
 Requirements: unlocked bootloader, battery above 50%. A clean install erases all data; "update" keeps it.
 
-**Works:** GPU acceleration, Wi-Fi, touch & Xiaomi pen (with wireless pen charging), speakers (basic), keyboard
-cover, safe battery charging, Rotate / Flashlight quick tiles, pen notifications.
-**Not yet:** automatic rotation (sensors), cameras, microphone/headset, Bluetooth audio.
+**Works:** GPU acceleration, Wi-Fi, Bluetooth, touch & Xiaomi pen (wireless charging, button shortcuts for Magic
+Pointer, Circle to Search and more), speakers, built-in microphones, front and rear cameras, auto-rotate and
+auto-brightness, keyboard cover, safe battery charging, system updates over the air (stable / experimental / not
+tested channels), Linux (Debian 13) with its apps in their own windows and Flathub.
+**Not tested yet:** wired headset, Bluetooth audio.
 
 ---
 
@@ -26,9 +28,11 @@ Progetto sperimentale di **Giovix64** (realizzato con l'aiuto di un assistente I
 dell'installazione).
 Requisiti: bootloader sbloccato, batteria oltre il 50%. L'installazione pulita cancella tutti i dati; "aggiornamento" li mantiene.
 
-**Funziona:** accelerazione GPU, Wi-Fi, touch e penna Xiaomi (con ricarica wireless della penna), altoparlanti (base),
-tastiera cover, ricarica sicura della batteria, tile Ruota / Torcia, notifiche della penna.
-**Non ancora:** rotazione automatica (sensori), fotocamere, microfono/cuffie, audio Bluetooth.
+**Funziona:** accelerazione GPU, Wi-Fi, Bluetooth, touch e penna Xiaomi (ricarica wireless, scorciatoie sui pulsanti
+per Cursore magico, Cerchia e cerca e altro), altoparlanti, microfoni integrati, fotocamere anteriore e posteriore,
+rotazione e luminosità automatiche, tastiera cover, ricarica sicura della batteria, aggiornamenti dal tablet (canali
+stabile / sperimentale / non testato), Linux (Debian 13) con le sue app in finestre proprie e Flathub.
+**Non ancora provati:** cuffie con filo, audio Bluetooth.
 
 ---
 
@@ -42,6 +46,7 @@ tastiera cover, ricarica sicura della batteria, tile Ruota / Torcia, notifiche d
 
 要求：Bootloader 已解锁，电量高于 50%。全新安装会清除所有数据；“更新”会保留数据。
 
-**已支持：** GPU 加速、Wi-Fi、触控与小米手写笔（含手写笔无线充电）、扬声器（基础）、键盘保护套、安全充电、
-旋转 / 手电筒快捷开关、手写笔通知。
-**暂不支持：** 自动旋转（传感器）、摄像头、麦克风/耳机、蓝牙音频。
+**已支持：** GPU 加速、Wi-Fi、蓝牙、触控与小米手写笔（无线充电、按键快捷方式：魔法指针、圈选搜索等）、扬声器、
+内置麦克风、前后摄像头、自动旋转与自动亮度、键盘保护套、安全充电、在平板上直接系统更新（稳定 / 实验 / 未测试
+通道）、Linux（Debian 13）及其独立窗口应用和 Flathub。
+**尚未测试：** 有线耳机、蓝牙音频。

@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Finestre delle app Linux (gbos-wm in Debian): ogni finestra X è un'attività Android con task proprio.
+     App separata dal Device helper: in modalità desktop il launcher di Googlebook riporta davanti una finestra già
+     aperta dello stesso pacchetto invece di aprire un'altra icona dello stesso pacchetto. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.gbos.linuxwindows"
+    android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="35" />
+    <!-- solo app con la stessa firma (Device helper) si collegano e aprono le finestre -->
+    <permission android:name="com.gbos.linuxwindows.BIND" android:protectionLevel="signature" />
+    <uses-permission android:name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" />
+    <application android:label="Linux windows" android:icon="@drawable/ic_terminal" android:allowBackup="false">
+        <service android:name=".WmService" android:exported="true" android:permission="com.gbos.linuxwindows.BIND" />
+        <activity android:name=".LinuxWindowActivity" android:exported="true"
+            android:permission="com.gbos.linuxwindows.BIND"
+            android:taskAffinity="com.gbos.linuxwindows.window"
+            android:label="Linux" android:resizeableActivity="true" android:documentLaunchMode="always"
+            android:autoRemoveFromRecents="true" android:windowSoftInputMode="stateAlwaysHidden|adjustResize"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode" />
+        <activity-alias android:name=".LinuxWin01" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_01" android:icon="@drawable/linux_icon_01" />
+        <activity-alias android:name=".LinuxWin02" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_02" android:icon="@drawable/linux_icon_02" />
+        <activity-alias android:name=".LinuxWin03" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_03" android:icon="@drawable/linux_icon_03" />
+        <activity-alias android:name=".LinuxWin04" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_04" android:icon="@drawable/linux_icon_04" />
+        <activity-alias android:name=".LinuxWin05" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_05" android:icon="@drawable/linux_icon_05" />
+        <activity-alias android:name=".LinuxWin06" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_06" android:icon="@drawable/linux_icon_06" />
+        <activity-alias android:name=".LinuxWin07" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_07" android:icon="@drawable/linux_icon_07" />
+        <activity-alias android:name=".LinuxWin08" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_08" android:icon="@drawable/linux_icon_08" />
+        <activity-alias android:name=".LinuxWin09" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_09" android:icon="@drawable/linux_icon_09" />
+        <activity-alias android:name=".LinuxWin10" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_10" android:icon="@drawable/linux_icon_10" />
+        <activity-alias android:name=".LinuxWin11" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_11" android:icon="@drawable/linux_icon_11" />
+        <activity-alias android:name=".LinuxWin12" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_12" android:icon="@drawable/linux_icon_12" />
+        <activity-alias android:name=".LinuxWin13" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_13" android:icon="@drawable/linux_icon_13" />
+        <activity-alias android:name=".LinuxWin14" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_14" android:icon="@drawable/linux_icon_14" />
+        <activity-alias android:name=".LinuxWin15" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_15" android:icon="@drawable/linux_icon_15" />
+        <activity-alias android:name=".LinuxWin16" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_16" android:icon="@drawable/linux_icon_16" />
+        <activity-alias android:name=".LinuxWin17" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_17" android:icon="@drawable/linux_icon_17" />
+        <activity-alias android:name=".LinuxWin18" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_18" android:icon="@drawable/linux_icon_18" />
+        <activity-alias android:name=".LinuxWin19" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_19" android:icon="@drawable/linux_icon_19" />
+        <activity-alias android:name=".LinuxWin20" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_20" android:icon="@drawable/linux_icon_20" />
+        <activity-alias android:name=".LinuxWin21" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_21" android:icon="@drawable/linux_icon_21" />
+        <activity-alias android:name=".LinuxWin22" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_22" android:icon="@drawable/linux_icon_22" />
+        <activity-alias android:name=".LinuxWin23" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_23" android:icon="@drawable/linux_icon_23" />
+        <activity-alias android:name=".LinuxWin24" android:targetActivity="com.gbos.linuxwindows.LinuxWindowActivity"
+            android:exported="true" android:permission="com.gbos.linuxwindows.BIND"
+            android:label="@string/linux_app_24" android:icon="@drawable/linux_icon_24" />
+    </application>
+</manifest>

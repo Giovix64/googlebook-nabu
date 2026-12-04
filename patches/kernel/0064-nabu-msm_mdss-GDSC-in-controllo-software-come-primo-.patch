@@ -1,0 +1,69 @@
+From 0321a14363fadafcb49b93a77f457f35f3343290 Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Tue, 1 Dec 2026 13:50:25 +0100
+Subject: [PATCH] nabu: msm_mdss, GDSC in controllo software come primo passo
+ del resume MDSS
+
+Confermato con la diagnostica della 0063: a schermo acceso il commit trova il GDSC collassato (1/338) proprio prima
+del crash. genpd lo accende e gdsc_enable lo rimette subito in controllo hardware; senza niente a schermo il core
+MDSS lo collassa all'istante. Ora msm_mdss_enable lo passa in controllo software prima di qualsiasi accesso ai
+registri, fino alla prossima sospensione runtime. Parametro msm.gbos_mdss_sw (1 di default, 0 = come prima).
+---
+ drivers/gpu/drm/msm/msm_mdss.c | 30 ++++++++++++++++++++++++++++++
+ 1 file changed, 30 insertions(+)
+
+diff --git a/drivers/gpu/drm/msm/msm_mdss.c b/drivers/gpu/drm/msm/msm_mdss.c
+index faa88fd6e..802b1d24f 100644
+--- a/drivers/gpu/drm/msm/msm_mdss.c
++++ b/drivers/gpu/drm/msm/msm_mdss.c
+@@ -13,6 +13,7 @@
+ #include <linux/irqchip/chained_irq.h>
+ #include <linux/of_platform.h>
+ #include <linux/platform_device.h>
++#include <linux/pm_domain.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/reset.h>
+ 
+@@ -276,10 +277,39 @@ const struct msm_mdss_data *msm_mdss_get_mdss_data(struct device *dev)
+ 	return mdss->mdss_data;
+ }
+ 
++/*
++ * gbos-nabu (Pad 5, sm8150): genpd powers the MDSS GDSC on and gdsc_enable() puts it straight back in hardware
++ * control; with nothing on screen yet the MDSS core sees itself idle and collapses it again at once. The resume
++ * code and the first commit then accessed registers of a collapsed block: SError / silent reset at screen on
++ * (confirmed with msm.gbos_gdsc_mode diagnostics: "MDSS GDSC collapsed at commit start" right before the crash).
++ * With gbos_mdss_sw=1 the GDSC is switched to software control as the very first step of the MDSS resume, before
++ * any register access, and stays there until the next runtime suspend (gdsc_disable() turns it off as usual).
++ */
++static int gbos_mdss_sw = 1;
++module_param(gbos_mdss_sw, int, 0644);
++MODULE_PARM_DESC(gbos_mdss_sw, "MDSS GDSC in software control while MDSS is runtime active (0 = hardware control)");
++
++static void gbos_mdss_gdsc_sw(struct msm_mdss *msm_mdss)
++{
++	static void __iomem *gdscr;
++	int i;
++
++	if (!gbos_mdss_sw || dev_pm_genpd_set_hwmode(msm_mdss->dev, false))
++		return;
++	if (!gdscr)
++		gdscr = ioremap(0x0af03000, 4);    /* DISP_CC_MDSS_GDSCR, bit 31 PWR_ON */
++	for (i = 0; gdscr && i < 200 && !(readl(gdscr) & BIT(31)); i++)
++		udelay(10);
++	if (gdscr && !(readl(gdscr) & BIT(31)))
++		dev_err(msm_mdss->dev, "gbos: MDSS GDSC still off after software control\n");
++}
++
+ static int msm_mdss_enable(struct msm_mdss *msm_mdss)
+ {
+ 	int ret, i;
+ 
++	gbos_mdss_gdsc_sw(msm_mdss);
++
+ 	/*
+ 	 * Several components have AXI clocks that can only be turned on if
+ 	 * the interconnect is enabled (non-zero bandwidth). Let's make sure
+-- 
+2.56.1
+

@@ -1,0 +1,125 @@
+{
+  "_doc": [
+    "Registro dei problemi noti, letto da scripts/update/publish.sh: a ogni pubblicazione il puntatore firmato del",
+    "canale riceve i problemi che riguardano quella versione (since <= versione < fixed) e quelli risolti proprio in",
+    "quella versione (fixed). L'app li mostra prima dell'installazione. Testi in inglese (lingua dell'app).",
+    "severity: critical = il tablet si riavvia/blocca/non parte o si perdono dati; major = una funzione importante",
+    "non va; minor = fastidio o difetto estetico. since/fixed: numero di versione SENZA suffisso (0.4.26, non",
+    "0.4.26E); fixed null = ancora aperto. workaround: facoltativo, cosa può fare l'utente."
+  ],
+  "issues": [
+    {
+      "id": "screen-on-restart",
+      "severity": "critical",
+      "area": "Display",
+      "title": "The tablet may restart (or the screen stay black) when the screen turns on",
+      "since": "0.4.4",
+      "fixed": "0.4.35"
+    },
+    {
+      "id": "camera-switch-restart",
+      "severity": "critical",
+      "area": "Camera",
+      "title": "Switching between the front and rear camera may restart the tablet or freeze the camera",
+      "since": "0.4.22",
+      "fixed": "0.4.36",
+      "workaround": "avoid switching camera; if the camera freezes, restart the tablet"
+    },
+    {
+      "id": "microphone-slow-sound-start",
+      "severity": "minor",
+      "area": "Sound",
+      "title": "If the sound system is slow to start (about 3 minutes after startup), the microphone stays off until the next restart",
+      "since": "0.4.37",
+      "fixed": null,
+      "workaround": "Settings for tablet > Microphone > Check, then Restart now"
+    },
+    {
+      "id": "ufs4-boot-logo",
+      "severity": "critical",
+      "area": "Storage",
+      "title": "Tablets upgraded to UFS 4.0 storage stop on the boot logo",
+      "since": "0.1.0",
+      "fixed": "0.4.37"
+    },
+    {
+      "id": "speakers-silent",
+      "severity": "critical",
+      "area": "Sound",
+      "title": "The speakers don't play any sound",
+      "since": "0.4.21",
+      "fixed": "0.4.26",
+      "workaround": "use Bluetooth or USB headphones"
+    },
+    {
+      "id": "video-too-fast",
+      "severity": "major",
+      "area": "Video",
+      "title": "Videos play too fast",
+      "since": "0.4.21",
+      "fixed": "0.4.26"
+    },
+    {
+      "id": "camera-preview-sideways",
+      "severity": "minor",
+      "area": "Camera",
+      "title": "The camera preview is turned sideways",
+      "since": "0.4.22",
+      "fixed": "0.99"
+    },
+    {
+      "id": "camera-start-delay",
+      "severity": "minor",
+      "area": "Camera",
+      "title": "The cameras are available only a few seconds after startup",
+      "since": "0.4.22",
+      "fixed": null,
+      "workaround": "wait for the \"Camera starting\" notification to go away"
+    },
+    {
+      "id": "microphone",
+      "severity": "major",
+      "area": "Sound",
+      "title": "The built-in microphones don't work yet",
+      "since": "0.1.0",
+      "fixed": "0.4.37",
+      "workaround": "use a Bluetooth or USB headset"
+    },
+    {
+      "id": "slot-switch-backup-gpt",
+      "severity": "major",
+      "area": "Updates",
+      "title": "On some tablets (often with Windows or Linux installed too), installing an update from the tablet ends with \"Could not select the new slot\"",
+      "since": "0.4.4",
+      "fixed": "0.4.26",
+      "workaround": "install this version once with the installer from a computer"
+    },
+    {
+      "id": "dualboot-after-update",
+      "severity": "major",
+      "area": "Dual boot",
+      "title": "With Windows or Linux in dual boot, the update replaces the Android boot image used by the dual boot tools",
+      "since": "0.4.4",
+      "fixed": null,
+      "workaround": "after updating, in WOA Helper back up the boot image again before switching to Windows; with Dualboot Kernel Patcher, patch the new boot image again"
+    },
+    {
+      "id": "black-screen-0.4.31",
+      "severity": "critical",
+      "area": "Display",
+      "title": "After the screen turns off, it stays black when you turn it on again (0.4.31 only)",
+      "since": "0.4.31",
+      "fixed": "0.4.32",
+      "workaround": "hold the power button to restart the tablet"
+    },
+    {
+      "id": "bluetooth-stuck-at-start",
+      "severity": "minor",
+      "area": "Bluetooth",
+      "title": "Rarely, Bluetooth doesn't turn on after startup (it stays on “Turning on…”)",
+      "since": "0.99",
+      "fixed": null,
+      "workaround": "restart the tablet"
+    }
+  ]
+}

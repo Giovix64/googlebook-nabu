@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Overlay del framework per il Pad 5 (in /product/overlay, priorità sopra FrameworkDesktopOverlay = 200).
+     Cover della tastiera: l'overlay desktop di Google mette config_lidControlsSleep=true (portatili: chiudere il
+     coperchio spegne sempre). Qui false: decide Settings.Global.lid_behavior, cioè "Lock when the cover is closed"
+     in Settings for tablet (0 = niente, 1 = spegne e blocca). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.gbos.framework.overlay">
+    <overlay android:targetPackage="android" android:isStatic="true" android:priority="900" />
+    <application android:hasCode="false" />
+</manifest>

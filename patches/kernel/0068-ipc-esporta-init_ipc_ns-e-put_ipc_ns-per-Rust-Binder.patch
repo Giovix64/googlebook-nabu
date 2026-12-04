@@ -1,0 +1,38 @@
+From 371441faa7d268ea562a0921a96463272f6164d3 Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Fri, 4 Dec 2026 02:48:05 +0100
+Subject: [PATCH] ipc: esporta init_ipc_ns e put_ipc_ns per Rust Binder come
+ modulo con CONFIG_SYSVIPC (Flatpak/Flathub)
+
+---
+ ipc/msgutil.c   | 1 +
+ ipc/namespace.c | 1 +
+ 2 files changed, 2 insertions(+)
+
+diff --git a/ipc/msgutil.c b/ipc/msgutil.c
+index c7be0c792..630610982 100644
+--- a/ipc/msgutil.c
++++ b/ipc/msgutil.c
+@@ -33,6 +33,7 @@ struct ipc_namespace init_ipc_ns = {
+ 	.ns.ops = &ipcns_operations,
+ #endif
+ };
++EXPORT_SYMBOL_GPL(init_ipc_ns);
+ 
+ struct msg_msgseg {
+ 	struct msg_msgseg *next;
+diff --git a/ipc/namespace.c b/ipc/namespace.c
+index 4df91ceee..c075e7b8d 100644
+--- a/ipc/namespace.c
++++ b/ipc/namespace.c
+@@ -207,6 +207,7 @@ void put_ipc_ns(struct ipc_namespace *ns)
+ 			schedule_work(&free_ipc_work);
+ 	}
+ }
++EXPORT_SYMBOL_GPL(put_ipc_ns);
+ 
+ static inline struct ipc_namespace *to_ipc_ns(struct ns_common *ns)
+ {
+-- 
+2.56.1
+

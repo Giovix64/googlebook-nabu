@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Setup (SetupActivity). Base language: English. Translations in values-it, -es, -fr, -de, -pt. -->
+<resources>
+    <string name="setup_next">Next</string>
+    <string name="setup_back">Back</string>
+    <string name="setup_skip">Skip</string>
+    <string name="setup_start">Get started</string>
+    <string name="setup_finish">Start using your tablet</string>
+    <string name="setup_step">Step %1$d of %2$d</string>
+    <string name="setup_on">On</string>
+    <string name="setup_off">Off</string>
+
+    <string name="welcome_sub">Googlebook OS for Xiaomi Pad 5</string>
+    <string name="welcome_language">Choose your language</string>
+    <string name="welcome_more_languages">More languages</string>
+
+    <string name="wifi_title">Connect to the internet</string>
+    <string name="wifi_desc">Connect to a Wi-Fi network to sign in, get apps and receive updates.</string>
+    <string name="wifi_choose">Choose a network</string>
+    <string name="wifi_connected">Connected to the internet</string>
+    <string name="wifi_not_connected">Not connected</string>
+
+    <string name="account_title">Sign in with Google</string>
+    <string name="account_desc">Use your Google Account to get apps from Google Play, sync your files and restore your data.</string>
+    <string name="account_signin">Sign in</string>
+    <string name="account_done">Account added</string>
+    <string name="account_needs_internet">Connect to the internet first to sign in.</string>
+
+    <string name="lock_title">Protect your tablet</string>
+    <string name="lock_desc">Set a PIN, pattern or password so that only you can unlock your tablet.</string>
+    <string name="lock_set">Set a screen lock</string>
+    <string name="lock_done">Screen lock set</string>
+
+    <string name="display_title">Your screen</string>
+    <string name="display_desc">Choose how big things look and how smooth the screen is. You can change these later in Settings for tablet.</string>
+    <string name="display_size">Display size</string>
+    <string name="display_more">More content</string>
+    <string name="display_default">Default</string>
+    <string name="display_larger">Larger</string>
+    <string name="refresh_title">Refresh rate</string>
+    <string name="refresh_120">120 Hz · smoothest</string>
+    <string name="refresh_60">60 Hz · longer battery life</string>
+
+    <string name="power_title">Battery and sensors</string>
+    <string name="power_desc">Choose between speed and battery life, and how the tablet reacts to the world around it.</string>
+    <string name="power_performance">Performance</string>
+    <string name="power_performance_desc">Always at full speed. Uses much more battery.</string>
+    <string name="power_balanced">Balanced</string>
+    <string name="power_balanced_desc">Fast when needed, efficient when idle. Recommended.</string>
+    <string name="power_saver">Battery saver</string>
+    <string name="power_saver_desc">Lower top speed for a longer battery life.</string>
+    <string name="sensor_rotate">Auto-rotate screen</string>
+    <string name="sensor_rotate_desc">Turn the screen when you turn the tablet.</string>
+    <string name="sensor_brightness">Auto-brightness</string>
+    <string name="sensor_brightness_desc">Adjust the brightness to the light around you.</string>
+    <string name="sensor_cover">Lock when the cover is closed</string>
+    <string name="sensor_cover_desc">Closing the keyboard cover turns the screen off.</string>
+
+    <string name="linux_title">Linux development environment</string>
+    <string name="linux_desc">Run a full Debian Linux system next to Android: terminal, developer tools and Linux apps, with direct access to the graphics processor.</string>
+    <string name="linux_install">Set up Linux</string>
+    <string name="linux_install_desc">About 1 GB. Installed in the background after setup.</string>
+    <string name="linux_later">You can also set it up later in Settings for tablet.</string>
+
+    <string name="updates_title">Updates and privacy</string>
+    <string name="updates_desc">Googlebook OS for Xiaomi Pad 5 updates itself: new versions are checked and offered by the Device helper app.</string>
+    <string name="updates_auto">Check for updates automatically</string>
+    <string name="updates_auto_desc">Only the update list is downloaded. Installing is always your choice.</string>
+    <string name="updates_privacy">This system sends no data of yours anywhere. Google services follow your Google Account settings.</string>
+    <string name="updates_version">Version %1$s</string>
+
+    <string name="done_title">You\'re all set</string>
+    <string name="done_desc">Your Xiaomi Pad 5 is ready. Enjoy Googlebook OS!</string>
+    <string name="setup_continue">Continue</string>
+    <string name="wb_title">Welcome back</string>
+    <string name="wb_sub">Googlebook OS %1$s is installed on your Xiaomi Pad 5</string>
+    <string name="wb_whats_new">What\'s new</string>
+    <string name="wb_review">Review tablet settings</string>
+    <string name="wb_no_notes">Fixes and improvements for your tablet.</string>
+    <string name="linux_term_name">Terminal</string>
+    <string name="linux_kbd_name">Keyboard for Linux apps</string>
+    <string name="linux_kbd_desc">Shows a keyboard button over Linux apps to open the Android keyboard. It only watches which app is on screen.</string>
+    <string name="linux_kbd_button">Keyboard</string>
+    <string name="linux_term_setup_desc">Debian Linux runs next to Android, with its own terminal, developer tools and direct access to the graphics processor. The download is about 140 MB (about 600 MB once installed).</string>
+    <string name="linux_term_setup">Set up Linux</string>
+    <string name="linux_term_checking">Checking the download…</string>
+    <string name="linux_term_downloading">Downloading Linux</string>
+    <string name="linux_term_progress">%1$d MB of %2$d MB</string>
+    <string name="linux_term_installing">Installing Linux</string>
+    <string name="linux_term_installing_desc">This takes a few minutes. You can use the tablet in the meantime.</string>
+    <string name="linux_term_starting">Starting Linux</string>
+    <string name="linux_term_starting_desc">Getting the terminal ready…</string>
+    <string name="linux_term_error">Linux could not be set up</string>
+    <string name="linux_term_error_desc">Check the internet connection and try again.</string>
+    <string name="linux_term_retry">Try again</string>
+    <string name="linux_store">Linux app store</string>
+    <string name="linux_store_desc">GNOME Software with Flathub, to find and install Linux apps. They appear in your app list.</string>
+    <string name="linux_phase_extract">Unpacking Debian</string>
+    <string name="linux_phase_update">Updating the package lists</string>
+    <string name="linux_phase_base">Installing the system and graphics</string>
+    <string name="linux_phase_extra">Installing the app store</string>
+    <string name="pen_action_failed">That shortcut isn\'t available right now</string>
+</resources>

@@ -1,0 +1,37 @@
+From 3ca9acbb40bbaf16548c7e0dd34da33f4621abcc Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Tue, 1 Dec 2026 11:20:08 +0100
+Subject: [PATCH] nabu: dispcc, MDSS GDSC senza HW_CTRL (panico SError ai
+ registri del display)
+
+In controllo hardware il core MDSS spegne da solo il suo GDSC quando sembra inattivo, senza che il kernel lo sappia;
+il driver msm (runtime PM attivo) accedeva poi ai registri MDP di un blocco spento: SError, panico al primo accesso
+di un commit a schermo spento o appena riacceso (tre panici in pstore, dpu_hw_setup_clk_force_ctrl). Ora il GDSC
+si accende e spegne solo con il runtime PM.
+---
+ drivers/clk/qcom/dispcc-sm8250.c | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/clk/qcom/dispcc-sm8250.c b/drivers/clk/qcom/dispcc-sm8250.c
+index 884bbd3fb..93f69a431 100644
+--- a/drivers/clk/qcom/dispcc-sm8250.c
++++ b/drivers/clk/qcom/dispcc-sm8250.c
+@@ -1152,7 +1152,14 @@ static struct gdsc mdss_gdsc = {
+ 		.name = "mdss_gdsc",
+ 	},
+ 	.pwrsts = PWRSTS_OFF_ON,
+-	.flags = HW_CTRL | RETAIN_FF_ENABLE,
++	/*
++	 * gbos-nabu: no HW_CTRL. In hardware control the MDSS core collapses its own GDSC when it looks idle,
++	 * without the kernel knowing; the msm driver (runtime PM active) then accessed MDP registers of a
++	 * collapsed block: asynchronous SError, kernel panic at the first register access of a commit with the
++	 * screen off or just turned on (Pad 5, sm8150: dpu_hw_setup_clk_force_ctrl, three panics in pstore).
++	 * The GDSC is now switched only by runtime PM.
++	 */
++	.flags = RETAIN_FF_ENABLE,
+ };
+ 
+ static struct clk_regmap *disp_cc_sm8250_clocks[] = {
+-- 
+2.56.1
+

@@ -1,0 +1,5 @@
+# Solo kernel sperimentale: non aggiungere al profilo di produzione.
+CONFIG_USER_NS=y
+CONFIG_PID_NS=y
+CONFIG_POSIX_MQUEUE=y
+CONFIG_IPC_NS=y

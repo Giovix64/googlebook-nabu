@@ -1,0 +1,180 @@
+From 11d694a7e678c8ffca1af8a5a3240474f50d1362 Mon Sep 17 00:00:00 2001
+From: Giovix64 <Giovix64@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 19:58:56 +0100
+Subject: [PATCH] nabu: q6asm-dai/q6routing, riproduzione e cattura sullo
+ stesso frontend
+
+L'HAL audio di Android apre altoparlanti e microfono entrambi sul PCM 0 (MultiMedia1). In q6asm-dai/q6routing
+un frontend ha una sola sessione ASM (la seconda open riceve il client della prima), q6routing_stream_close cerca la
+sessione per frontend e chiude quella sbagliata (ADM close errore 2, DSP rovinato fino al riavvio), e un solo
+port_id per sessione e' scritto sia dal mixer RX sia da quello TX.
+- capture_session_offset (default 1): la cattura del frontend N usa la sessione ASM N+1;
+- i mixer 'MultiMediaN Mixer <porta TX>' scrivono la porta nella sessione N+1;
+- q6routing_stream_close_session(): chiusura del routing per sessione.
+---
+ sound/soc/qcom/qdsp6/q6asm-dai.c | 21 +++++++++---
+ sound/soc/qcom/qdsp6/q6routing.c | 55 ++++++++++++++++++++++++++++++--
+ sound/soc/qcom/qdsp6/q6routing.h |  1 +
+ 3 files changed, 70 insertions(+), 7 deletions(-)
+
+diff --git a/sound/soc/qcom/qdsp6/q6asm-dai.c b/sound/soc/qcom/qdsp6/q6asm-dai.c
+index a400c9a31..e2105a9d8 100644
+--- a/sound/soc/qcom/qdsp6/q6asm-dai.c
++++ b/sound/soc/qcom/qdsp6/q6asm-dai.c
+@@ -237,8 +237,7 @@ static int q6asm_dai_prepare(struct snd_soc_component *component,
+ 		q6asm_cmd(prtd->audio_client, prtd->stream_id, CMD_CLOSE);
+ 		q6asm_unmap_memory_regions(substream->stream,
+ 					   prtd->audio_client);
+-		q6routing_stream_close(soc_prtd->dai_link->id,
+-					 substream->stream);
++		q6routing_stream_close_session(prtd->session_id);
+ 	}
+ 
+ 	ret = q6asm_map_memory_regions(substream->stream, prtd->audio_client,
+@@ -341,6 +340,10 @@ static int q6asm_dai_trigger(struct snd_soc_component *component,
+ 	return ret;
+ }
+ 
++static int capture_session_offset = 1;
++module_param(capture_session_offset, int, 0644);
++MODULE_PARM_DESC(capture_session_offset, "PCM capture uses the ASM session of front end + N (0 = same as playback)");
++
+ static int q6asm_dai_open(struct snd_soc_component *component,
+ 			  struct snd_pcm_substream *substream)
+ {
+@@ -354,6 +357,15 @@ static int q6asm_dai_open(struct snd_soc_component *component,
+ 	int stream_id;
+ 
+ 	stream_id = cpu_dai->driver->id;
++	/*
++	 * gbos-nabu: a front end has a single ASM session, so playback and
++	 * capture opened together on it share one audio client and stream id
++	 * (the second open even gets the first one's client back). Android's
++	 * HAL opens both on PCM 0 (MultiMedia1): capture then uses the session
++	 * of the next front end (route it with "MultiMedia2 Mixer ...").
++	 */
++	if (substream->stream == SNDRV_PCM_STREAM_CAPTURE && capture_session_offset)
++		stream_id += capture_session_offset;
+ 
+ 	pdata = snd_soc_component_get_drvdata(component);
+ 	if (!pdata) {
+@@ -433,7 +445,6 @@ static int q6asm_dai_close(struct snd_soc_component *component,
+ 			   struct snd_pcm_substream *substream)
+ {
+ 	struct snd_pcm_runtime *runtime = substream->runtime;
+-	struct snd_soc_pcm_runtime *soc_prtd = snd_soc_substream_to_rtd(substream);
+ 	struct q6asm_dai_rtd *prtd = runtime->private_data;
+ 
+ 	if (prtd->audio_client) {
+@@ -446,8 +457,8 @@ static int q6asm_dai_close(struct snd_soc_component *component,
+ 		q6asm_audio_client_free(prtd->audio_client);
+ 		prtd->audio_client = NULL;
+ 	}
+-	q6routing_stream_close(soc_prtd->dai_link->id,
+-						substream->stream);
++	if (prtd->session_id)
++		q6routing_stream_close_session(prtd->session_id);
+ 	kfree(prtd);
+ 	return 0;
+ }
+diff --git a/sound/soc/qcom/qdsp6/q6routing.c b/sound/soc/qcom/qdsp6/q6routing.c
+index 90228699b..e93245033 100644
+--- a/sound/soc/qcom/qdsp6/q6routing.c
++++ b/sound/soc/qcom/qdsp6/q6routing.c
+@@ -443,6 +443,37 @@ static struct session_data *get_session_from_id(struct msm_routing_data *data,
+  *
+  * Return: Will be an negative on error or a zero on success.
+  */
++/**
++ * q6routing_stream_close_session() - close the route of one ASM session
++ *
++ * gbos-nabu: q6routing_stream_close() looks the session up by front-end id
++ * only, so with playback and capture open on the same front end it closes
++ * whichever comes first (often the playback COPP), the ADM close fails and the
++ * DSP rejects every later capture until a reboot.
++ *
++ * @stream_id: ASM session id the route was opened with
++ */
++void q6routing_stream_close_session(int stream_id)
++{
++	struct session_data *session;
++	int idx;
++
++	if (!routing_data || stream_id < 1 || stream_id > MAX_SESSIONS)
++		return;
++	session = &routing_data->sessions[stream_id - 1];
++
++	for_each_set_bit(idx, &session->copp_map, MAX_COPPS_PER_PORT) {
++		if (session->copps[idx]) {
++			q6adm_close(routing_data->dev, session->copps[idx]);
++			session->copps[idx] = NULL;
++		}
++	}
++
++	session->fedai_id = -1;
++	session->copp_map = 0;
++}
++EXPORT_SYMBOL_GPL(q6routing_stream_close_session);
++
+ void q6routing_stream_close(int fedai_id, int stream_type)
+ {
+ 	struct session_data *session;
+@@ -464,6 +495,26 @@ void q6routing_stream_close(int fedai_id, int stream_type)
+ }
+ EXPORT_SYMBOL_GPL(q6routing_stream_close);
+ 
++/*
++ * gbos-nabu: each front end has one session_data with a single port_id, written both by its playback mixer
++ * ("QUAT_TDM_RX_0 Audio Mixer MultiMedia1") and by its capture mixer ("MultiMedia1 Mixer SLIMBUS_0_TX"), so
++ * playback and capture can't both be routed on the same front end. Android's HAL opens both on PCM 0: the
++ * capture mixers of front end N keep their port in the session of front end N + capture_session_offset, the
++ * ASM session that q6asm-dai uses for capture (same parameter there).
++ */
++static int capture_session_offset = 1;
++module_param(capture_session_offset, int, 0444);
++MODULE_PARM_DESC(capture_session_offset, "capture mixers of front end N use the session of N + offset");
++
++static int mixer_session(struct snd_kcontrol *kcontrol, int session_id)
++{
++	/* capture mixers are the "MultiMediaN Mixer <TX port>" controls */
++	if (capture_session_offset && !strncmp(kcontrol->id.name, "MultiMedia", 10) &&
++	    session_id + capture_session_offset < MAX_SESSIONS)
++		return session_id + capture_session_offset;
++	return session_id;
++}
++
+ static int msm_routing_get_audio_mixer(struct snd_kcontrol *kcontrol,
+ 				       struct snd_ctl_elem_value *ucontrol)
+ {
+@@ -474,7 +525,7 @@ static int msm_routing_get_audio_mixer(struct snd_kcontrol *kcontrol,
+ 	int session_id = mc->shift;
+ 	struct snd_soc_component *c = snd_soc_dapm_to_component(dapm);
+ 	struct msm_routing_data *priv = dev_get_drvdata(c->dev);
+-	struct session_data *session = &priv->sessions[session_id];
++	struct session_data *session = &priv->sessions[mixer_session(kcontrol, session_id)];
+ 
+ 	if (session->port_id == mc->reg)
+ 		ucontrol->value.integer.value[0] = 1;
+@@ -496,7 +547,7 @@ static int msm_routing_put_audio_mixer(struct snd_kcontrol *kcontrol,
+ 	struct snd_soc_dapm_update *update = NULL;
+ 	int be_id = mc->reg;
+ 	int session_id = mc->shift;
+-	struct session_data *session = &data->sessions[session_id];
++	struct session_data *session = &data->sessions[mixer_session(kcontrol, session_id)];
+ 
+ 	if (ucontrol->value.integer.value[0]) {
+ 		if (session->port_id == be_id)
+diff --git a/sound/soc/qcom/qdsp6/q6routing.h b/sound/soc/qcom/qdsp6/q6routing.h
+index 35514e651..e76eec2ef 100644
+--- a/sound/soc/qcom/qdsp6/q6routing.h
++++ b/sound/soc/qcom/qdsp6/q6routing.h
+@@ -5,5 +5,6 @@
+ int q6routing_stream_open(int fedai_id, int perf_mode,
+ 			   int stream_id, int stream_type);
+ void q6routing_stream_close(int fedai_id, int stream_type);
++void q6routing_stream_close_session(int stream_id);
+ 
+ #endif /*_Q6_PCM_ROUTING_H */
+-- 
+2.56.1
+

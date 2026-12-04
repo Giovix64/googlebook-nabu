@@ -22,7 +22,13 @@ Sul tablet l'OTA di Google fallisce in sicurezza: `update_engine` rifiuta il sup
 - 🟡 **Hetzner Storage Box** come archivio degli aggiornamenti: caricamento solo con chiave SSH,
   download con un sotto-account in sola lettura limitato a `/updates/`, `latest.json` con versione e SHA-256.
 - 🟡 **Notifica "nuova versione disponibile"** nell'app Device helper.
-- 🔴 **Aggiornamento dal tablet** (OTA A/B firmato con una nostra chiave tramite `update_engine`).
+- 🔴 **Aggiornamento dal tablet** — in prova con la v0.1.3: `make_ota.sh` crea un OTA completo firmato (RSA 4096,
+  `ota_key.pem`), il servizio `gbos-ota` lo passa a `update_engine`, `gbos-slot` attiva il nuovo slot nella GPT.
+- 🟡 **Aggiornamenti incrementali** (come su Android): il payload contiene solo i blocchi cambiati
+  (SOURCE_COPY dalla versione installata + REPLACE_XZ dei blocchi nuovi), pochi MB invece di 2,8 GB.
+  `publish.sh` pubblica incrementale (dalla versione precedente) + completo; l'app usa l'incrementale se la versione
+  installata coincide e ripiega sul completo se fallisce.
+- 🟡 **Canali test/stable** e `update_from_official.sh` automatico dalle nuove release Google.
 
 ## 3. Hardware mancante
 - 🟡 **Audio con protezione degli altoparlanti**: firmware CS35L41 già caricato, servono la calibrazione per

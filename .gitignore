@@ -13,3 +13,8 @@ __pycache__/
 *.pyc
 /PIANO.md
 apps/penstatus/assets/
+apps/wifioverlay/build/
+# prodotti delle build delle app (si rifanno con build.sh)
+apps/*/build/
+apps/*/*.apk
+apps/*/*.idsig

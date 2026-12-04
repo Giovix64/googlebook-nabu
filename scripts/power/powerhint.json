@@ -1,0 +1,41 @@
+{
+    "Nodes": [
+        {
+            "Name": "ScalingGovernor",
+            "Path": "vendor.powerhal.governor",
+            "Values": [
+                "performance",
+                "walt",
+                "powersave"
+            ],
+            "DefaultIndex": 1,
+            "ResetOnInit": true,
+            "Type": "Property"
+        },
+        {
+            "Name": "AcPolicy",
+            "Path": "vendor.powerhal.acpolicy",
+            "Values": [
+                "AC",
+                "DC"
+            ],
+            "DefaultIndex": 1,
+            "ResetOnInit": true,
+            "Type": "Property"
+        }
+    ],
+    "Actions": [
+        {
+            "PowerHint": "FIXED_PERFORMANCE",
+            "Node": "ScalingGovernor",
+            "Duration": 0,
+            "Value": "performance"
+        },
+        {
+            "PowerHint": "PROFILE_AC_POLICY",
+            "Node": "AcPolicy",
+            "Duration": 0,
+            "Value": "AC"
+        }
+    ]
+}

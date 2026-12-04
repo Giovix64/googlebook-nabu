@@ -1,0 +1,80 @@
+From e3a9eda749064aa20cb5bf15abe7ec9b0efc8e77 Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Tue, 1 Dec 2026 09:00:34 +0100
+Subject: [PATCH] nabu: audio in sospensione, SoundWire con sospensione di
+ sistema e SLIMbus che rifiuta i trasferimenti a controller spento
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Reset del SoC allo spegnimento/riaccensione dello schermo solo con la scheda audio attiva. Il SoundWire del WCD934x
+(registri e clock via SLIMbus) non aveva callback di sistema: restava attivo con l'autosuspend di 3 s pendente
+mentre il controller SLIMbus NGD veniva sospeso (ADSP spegne il bus); l'autosuspend tardivo o l'interrupt di
+risveglio parlavano all'hardware spento perché slim_do_transfer ignorava l'errore di pm_runtime_get_sync.
+- soundwire qcom: SET_SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend/resume) + upstream 6c067677192f (irq
+  disabilitato prima di spegnere il clock);
+- slimbus: con -EACCES (runtime PM disabilitato, controller sospeso) il trasferimento viene rifiutato.
+---
+ drivers/slimbus/messaging.c | 10 ++++++++++
+ drivers/soundwire/qcom.c    | 10 ++++++++++
+ 2 files changed, 20 insertions(+)
+
+diff --git a/drivers/slimbus/messaging.c b/drivers/slimbus/messaging.c
+index 455c1fd14..9aa527100 100644
+--- a/drivers/slimbus/messaging.c
++++ b/drivers/slimbus/messaging.c
+@@ -126,6 +126,16 @@ int slim_do_transfer(struct slim_controller *ctrl, struct slim_msg_txn *txn)
+ 
+ 	if (!clk_pause_msg) {
+ 		ret = pm_runtime_get_sync(ctrl->dev);
++		/*
++		 * gbos-nabu: -EACCES = runtime PM disabled with the controller suspended, i.e. during system suspend or
++		 * resume after the controller went down. The transfer used to go ahead anyway on powered-down hardware
++		 * (SoC reset on Qualcomm NGD); refuse it. Other errors keep the old behaviour.
++		 */
++		if (ret == -EACCES) {
++			pm_runtime_put_noidle(ctrl->dev);
++			dev_warn_ratelimited(ctrl->dev, "transfer refused: controller suspended\n");
++			return ret;
++		}
+ 		if (ctrl->sched.clk_state != SLIM_CLK_ACTIVE) {
+ 			dev_err(ctrl->dev, "ctrl wrong state:%d, ret:%d\n",
+ 				ctrl->sched.clk_state, ret);
+diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
+index aed57002f..d3435c2a3 100644
+--- a/drivers/soundwire/qcom.c
++++ b/drivers/soundwire/qcom.c
+@@ -1667,6 +1667,7 @@ static int __maybe_unused swrm_runtime_resume(struct device *dev)
+ 	}
+ 
+ 	clk_prepare_enable(ctrl->hclk);
++	enable_irq(ctrl->irq);   /* upstream 6c067677192f: interrupt only with the clock running */
+ 
+ 	if (ctrl->clock_stop_not_supported) {
+ 		reinit_completion(&ctrl->enumeration);
+@@ -1750,6 +1751,7 @@ static int __maybe_unused swrm_runtime_suspend(struct device *dev)
+ 		}
+ 	}
+ 
++	disable_irq(ctrl->irq);   /* upstream 6c067677192f: no interrupt thread on registers losing their clock */
+ 	clk_disable_unprepare(ctrl->hclk);
+ 
+ 	usleep_range(300, 305);
+@@ -1763,6 +1765,14 @@ static int __maybe_unused swrm_runtime_suspend(struct device *dev)
+ }
+ 
+ static const struct dev_pm_ops swrm_dev_pm_ops = {
++	/*
++	 * gbos-nabu: on WCD934x (SDM845/SM8150) this controller and its clock are reached over SLIMbus. Without system
++	 * sleep callbacks it stayed runtime-active with its 3 s autosuspend pending while the SLIMbus NGD was
++	 * force-suspended (the ADSP powers the bus down); the late autosuspend (or the wake interrupt on resume)
++	 * then talked to powered-down hardware: SoC reset when the screen turned off or on. Suspend it here, while
++	 * its parents (codec, SLIMbus) are still up, and cancel the pending autosuspend.
++	 */
++	SET_SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)
+ 	SET_RUNTIME_PM_OPS(swrm_runtime_suspend, swrm_runtime_resume, NULL)
+ };
+ 
+-- 
+2.56.1
+

@@ -65,7 +65,10 @@ cp "$TU" "$V/lib64/hw/vulkan.turnip.so"
 echo '(genfscon sysfs "/devices/platform/soc@0/ae00000.display-subsystem" (u object_r sysfs_gpu ((s0) (s0))))' >> "$V/etc/selinux/vendor_sepolicy.cil"
 # Luminosità: il composer (drm_hwcomposer) scrive la retroilluminazione KTZ8866; con l'etichetta generica
 # sysfs SELinux lo nega ("Failed to set brightness ... (13)") e lo slider non fa nulla.
-echo '(genfscon sysfs "/devices/platform/soc@0/8c0000.geniqup/880000.i2c/i2c-1/1-0011/backlight" (u object_r sysfs_leds ((s0) (s0))))' >> "$V/etc/selinux/vendor_sepolicy.cil"
+# il bus I2C della retroilluminazione cambia numero da un avvio all'altro (i2c-0 o i2c-1): li copriamo tutti
+for n in 0 1 2 3; do
+  echo "(genfscon sysfs \"/devices/platform/soc@0/8c0000.geniqup/880000.i2c/i2c-$n/$n-0011/backlight\" (u object_r sysfs_leds ((s0) (s0))))" >> "$V/etc/selinux/vendor_sepolicy.cil"
+done
 rm -f "$V"/etc/selinux/precompiled_sepolicy*   # la policy va ricompilata dai CIL (genfscon sopra)
 G=$CF/apx/com.google.cf.gralloc
 cp "$G/bin/hw/android.hardware.graphics.allocator-service.minigbm" "$V/bin/hw/"
@@ -167,6 +170,7 @@ cp "$CF/vendor/apex/com.google.cf.bt.apex" "$V/apex/"
 grep -q '(typepermissive hal_bluetooth_default)' "$V/etc/selinux/vendor_sepolicy.cil" || \
   echo '(typepermissive hal_bluetooth_default)' >> "$V/etc/selinux/vendor_sepolicy.cil"   # TODO: regole vere (pty)
 echo 'vendor.ser.bt-uart=/dev/gbos_bt' >> "$V/build.prop"
+echo "ro.vendor.gbos.version=${GBOS_VERSION:-0.1.3}" >> "$V/build.prop"   # letto da Device helper per gli aggiornamenti
 cat > "$V/etc/init/gbos-bt.rc" <<'EOR'
 service gbos_btbridge /vendor/bin/gbos-btbridge 0 /dev/gbos_bt
     class core
@@ -181,8 +185,11 @@ EOR
 cp "$ROOT"/work/tools/{tinymix,tinyplay,tinypcminfo} "$V/bin/"
 install -m 755 "$ROOT/scripts/audio/gbos-audio-route.sh" "$V/bin/gbos-audio-route.sh"
 cat > "$V/etc/init/gbos-audio.rc" <<'EOR'
-on property:sys.boot_completed=1
-    exec_background u:r:vendor_qti_init_shell:s0 root root audio -- /vendor/bin/gbos-audio-route.sh on
+service gbos_audio /vendor/bin/gbos-audio-route.sh watch
+    class main
+    user root
+    group root audio
+    seclabel u:r:vendor_qti_init_shell:s0
 EOR
 
 # pd-mapper: il kernel ha già il suo (qcom_pd_mapper). Quello di mica (userspace, configurato per X1E)
@@ -208,14 +215,7 @@ EOP
 
 # --- DSP: ADSP (audio) e CDSP, spenti in Android; il modem lo avvia gbos-nabu.rc ---
 # Si avviano per nome (17300000 = ADSP, 8300000 = CDSP): l'indice remoteprocN dipende dall'ordine di probe.
-cat > "$V/bin/gbos-dsp-start.sh" <<'EOS'
-#!/vendor/bin/sh
-for r in /sys/class/remoteproc/remoteproc*; do
-  case "$(cat $r/name)" in
-    17300000.remoteproc|8300000.remoteproc|2400000.remoteproc) [ "$(cat $r/state)" = offline ] && echo start > $r/state ;;
-  esac
-done
-EOS
+install -m 755 "$ROOT/scripts/dsp/gbos-dsp-start.sh" "$V/bin/gbos-dsp-start.sh"   # tqftpserv/rmtfs prima dei DSP
 chmod 755 "$V/bin/gbos-dsp-start.sh"
 cat > "$V/etc/init/gbos-dsp.rc" <<'EOR'
 on boot
@@ -241,6 +241,12 @@ service gbos_torch /vendor/bin/gbos-torch.sh
     group root
     seclabel u:r:vendor_qti_init_shell:s0
 EOR
+
+# --- Aggiornamento dal tablet: servizio gbos-ota, gbos-slot, etichetta di vbmeta_system ---
+bash "$ROOT/scripts/update/install_ota.sh" "$V"
+bash "$ROOT/scripts/wifi/install_wifi_country.sh" "$V"   # paese del Wi-Fi: 5 GHz
+bash "$ROOT/scripts/wifi/install_wifi_pmf.sh" "$V"       # PMF solo dove obbligatoria: velocità
+install -m 644 "$ROOT/apps/wifioverlay/GbosWifiOverlay.apk" "$V/overlay/GbosWifiOverlay.apk"   # WPA2 sulle reti miste
 
 # --- Wi-Fi (WCN3990, ath10k_snoc) ---
 # Il firmware WLAN passa dal modem: servono rmtfs (EFS del modem, qui in sola lettura -r) e
@@ -376,7 +382,7 @@ PR=$O/product; rm -rf "$PR"; cp -a --reflink=auto "$W/fs/product" "$PR"
   "$W/bootanim/orig" "$W/fs/product/fonts/GoogleSans-Regular.ttf" "$W/bootanim/bootanimation.zip"
 install -m 644 "$W/bootanim/bootanimation.zip" "$PR/media/bootanimation.zip"
 # animazione orizzontale (2560x1600) sul pannello verticale: ruotata come il desktop (rotazione 270)
-printf '\n# --- gbos-nabu ---\nro.bootanim.set_orientation_0=ORIENTATION_270\n' >> "$PR/etc/build.prop"
+printf '\n# --- gbos-nabu ---\nro.bootanim.set_orientation_0=ORIENTATION_90\n' >> "$PR/etc/build.prop"
 # Impostazioni > Info: produttore/modello del Pad 5 (brand/device/name/fingerprint restano di mica:
 # servono a Play/aggiornamenti). L'ordine delle proprietà dà la precedenza a product, poi vendor.
 sed -i -e 's/^ro.product.product.model=.*/ro.product.product.model=Xiaomi Pad 5/' \

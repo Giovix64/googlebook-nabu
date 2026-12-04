@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- non "promuovere" a WPA3 (SAE) le reti in modalità transizione WPA3+WPA2 -->
+    <bool name="config_wifiSaeUpgradeEnabled">false</bool>
+    <!-- ...nemmeno nel supplicant: con l'offload Android gli passa PSK+SAE e lui sceglie SAE -->
+    <bool name="config_wifiSaeUpgradeOffloadEnabled">false</bool>
+</resources>

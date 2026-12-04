@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Overlay del modulo Wi-Fi: sulle reti miste WPA3+WPA2 il tablet usa WPA2. Con WPA3 (SAE + PMF obbligatorio)
+     il WCN3991/ath10k del Pad 5 scende a ~20 Mbit/s con latenze di centinaia di ms; con WPA2 va a ~190 Mbit/s. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.gbos.wifi.resources.overlay">
+    <overlay android:targetPackage="com.google.android.wifi.resources" android:targetName="WifiCustomization"
+        android:isStatic="true" android:priority="900" />
+    <application android:hasCode="false" />
+</manifest>

@@ -1,0 +1,85 @@
+--- a/src/util/u_gralloc/u_gralloc_fallback.c	2026-11-29 13:32:21.625546878 +0100
++++ b/src/util/u_gralloc/u_gralloc_fallback.c	2026-11-29 13:32:21.628495123 +0100
+@@ -17,6 +17,7 @@
+ #include <dlfcn.h>
+ #include <errno.h>
+ #include <string.h>
++#include <stdio.h>
+ 
+ struct fallback_gralloc {
+    struct u_gralloc base;
+@@ -41,6 +42,65 @@
+    return handle->numFds;
+ }
+ 
++/*
++ * gbos-nabu: i buffer li alloca minigbm (cros_gralloc_handle), ma il modulo gralloc0 del sistema è quello in
++ * stile Qualcomm e lock_ycbcr non li conosce: per i formati YUV (es. YV12 dei decoder software) Mesa non
++ * otteneva la disposizione dei piani e SurfaceFlinger andava in abort ("Failed to create a valid texture").
++ * Il handle di minigbm contiene già stride e offset di ogni piano: si cercano dalla firma (magic).
++ * Disposizione (dopo i fd, che fanno parte della struct anche se non tutti usati):
++ *   strides[4] offsets[4] sizes[4] id width height format tiling modifier(2) use_flags(2) magic ...
++ *   pixel_stride droid_format usage num_planes
++ */
++#define GBOS_CROS_GRALLOC_MAGIC 0xABCDDCBA
++
++static int
++gbos_minigbm_yuv_info(struct u_gralloc_buffer_handle *hnd,
++                      struct u_gralloc_buffer_basic_info *out)
++{
++   const native_handle_t *h = hnd->handle;
++   const uint32_t *d = (const uint32_t *)h->data;
++   int total = h->numFds + h->numInts, m = -1;
++
++   for (int i = h->numFds; i < total; i++) {
++      if (d[i] == GBOS_CROS_GRALLOC_MAGIC && i >= 21 && i + 4 < total) {
++         m = i;
++         break;
++      }
++   }
++   if (m < 0)
++      return -EINVAL;
++
++   const uint32_t *strides = &d[m - 21], *offsets = &d[m - 17];
++   /* numero di piani = stride non nulli (la posizione del campo num_planes cambia tra versioni di minigbm:
++    * su mica "usage" è a 64 bit e num_planes sta a magic+5) */
++   uint32_t num_planes = 0;
++   while (num_planes < 4 && strides[num_planes])
++      num_planes++;
++   int drm_fourcc = get_fourcc_from_hal_format(hnd->hal_format);
++   /* la tabella di mesa non ha YV12 (0x32315659): Y, poi Cr, poi Cb = DRM YVU420 */
++   if (hnd->hal_format == HAL_PIXEL_FORMAT_YV12)
++      drm_fourcc = DRM_FORMAT_YVU420;
++
++   if (drm_fourcc == -1 || num_planes < 1 || num_planes > 4 || strides[0] == 0)
++      return -EINVAL;
++
++   memset(out, 0, sizeof(*out));
++   out->drm_fourcc = drm_fourcc;
++   out->modifier = DRM_FORMAT_MOD_LINEAR;
++   out->num_planes = num_planes;
++   for (uint32_t p = 0; p < num_planes; p++) {
++      /* minigbm: un solo fd per tutti i piani (o uno per piano) */
++      out->fds[p] = h->numFds > (int)p ? h->data[p] : h->data[0];
++      out->strides[p] = strides[p];
++      out->offsets[p] = offsets[p];
++   }
++   /* YV12 (Y, Cr, Cb): mesa vuole i piani nell'ordine del fourcc YVU420, uguale a quello di minigbm */
++   mesa_logi("gbos: minigbm %d piani, stride %u/%u/%u offset %u/%u/%u, %ux%u fmt 0x%x",
++             num_planes, strides[0], strides[1], strides[2], offsets[0], offsets[1], offsets[2],
++             d[m - 8], d[m - 7], d[m - 6]);
++   return 0;
++}
++
+ static int
+ fallback_gralloc_get_yuv_info(struct u_gralloc *gralloc,
+                               struct u_gralloc_buffer_handle *hnd,
+@@ -111,6 +171,8 @@
+ 
+    if (is_hal_format_yuv(hnd->hal_format)) {
+       int ret = fallback_gralloc_get_yuv_info(gralloc, hnd, out);
++      if (ret == -EINVAL)
++         ret = gbos_minigbm_yuv_info(hnd, out);
+       /*
+        * HACK: https://issuetracker.google.com/32077885
+        * There is no API available to properly query the

@@ -1,0 +1,4 @@
+load-module module-native-protocol-unix socket=/run/user/5900/gbos-pulse
+load-module module-pipe-sink sink_name=android file=/run/user/5900/gbos-pcm format=s16le rate=48000 channels=2 use_system_clock_for_timing=yes
+set-default-sink android
+load-module module-suspend-on-idle timeout=1

@@ -1,0 +1,12 @@
+# Servizi di Googlebook inutili sul Pad 5 che svegliavano la CPU ogni secondo (batteria), fermati ad avvio completato:
+#  - touchpad-inhibitor: cerca touchpad e coperchio dei Chromebook, riprova ogni secondo
+#  - suspend_diagnostics: chiede ogni secondo ISuspendNotificationService, che esce subito (init lo riavvia)
+#  - udsattestation: chiede ogni secondo il chip di sicurezza GSC (assente)
+#  - timberslide: log dell'EC dei Chromebook (cros_ec assente), riavviato in continuazione
+# drmhwc: "Encountered multiple cursor planes" a ogni fotogramma (~190 righe al secondo nel log).
+on property:sys.boot_completed=1
+    stop touchpad-inhibitor
+    stop suspend_diagnostics
+    stop android.system.desktop.security.udsattestation
+    stop timberslide
+    setprop log.tag.drmhwc E

@@ -1,0 +1,101 @@
+From eac5464b35ed20a628b694bdff9dd30c4a41ea21 Mon Sep 17 00:00:00 2001
+From: Giovix64 <Giovix64@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 20:09:04 +0100
+Subject: [PATCH] nabu: ufs-qcom, HS Rate-A per le memorie UFS 4.x
+
+I Pad 5 aggiornati con memorie UFS 4.0 restano sul logo di avvio: su questo host non reggono la Rate-B
+(overcast302/linux decfa053 usa HS-G4 Rate-A). La versione della memoria si conosce solo dopo la prima
+inizializzazione (PHY in Rate-B): per una memoria >= rate_a_min_spec (default 0x400) il primo passaggio resta in
+Rate-B e al massimo HS-G3, poi host_params passa a Rate-A e il quirk REINIT riprogramma il PHY.
+Provato con soglia 0x300 su una UFS 3.1: HS-G4 Rate-A, ~1250 MB/s in lettura, nessun errore.
+---
+ drivers/ufs/host/ufs-qcom.c | 31 ++++++++++++++++++++++++++++++-
+ drivers/ufs/host/ufs-qcom.h |  2 ++
+ 2 files changed, 32 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/ufs/host/ufs-qcom.c b/drivers/ufs/host/ufs-qcom.c
+index caeb6bb27..5bc0e968b 100644
+--- a/drivers/ufs/host/ufs-qcom.c
++++ b/drivers/ufs/host/ufs-qcom.c
+@@ -361,6 +361,7 @@ static int ufs_qcom_power_up_sequence(struct ufs_hba *hba)
+ 	}
+ 
+ 	mode = host_params->hs_rate == PA_HS_MODE_B ? PHY_MODE_UFS_HS_B : PHY_MODE_UFS_HS_A;
++	host->phy_rate = host_params->hs_rate;
+ 
+ 	/* Reset UFS Host Controller and PHY */
+ 	ret = ufs_qcom_host_reset(hba);
+@@ -724,6 +725,17 @@ static int ufs_qcom_icc_update_bw(struct ufs_qcom_host *host)
+ 	return ufs_qcom_icc_set_bw(host, bw_table.mem_bw, bw_table.cfg_bw);
+ }
+ 
++/*
++ * gbos-nabu: Xiaomi Pad 5 upgraded to UFS 4.x parts need HS-G4 Rate-A on this host (overcast302/linux decfa053);
++ * the original UFS 3.x parts keep Rate-B. The device version is only known after the first init, which runs with
++ * the PHY in Rate-B: for a UFS >= rate_a_min_spec device that first switch is kept at Rate-B and at most HS-G3
++ * (the configuration that worked on those parts), host_params switches to Rate-A and the REINIT quirk reprograms
++ * the PHY for Rate-A. 0 disables it.
++ */
++static unsigned int rate_a_min_spec = 0x400;
++module_param(rate_a_min_spec, uint, 0444);
++MODULE_PARM_DESC(rate_a_min_spec, "UFS spec version from which HS Rate-A is used (0 = never)");
++
+ static int ufs_qcom_pwr_change_notify(struct ufs_hba *hba,
+ 				enum ufs_notify_change_status status,
+ 				struct ufs_pa_layer_attr *dev_max_params,
+@@ -740,6 +752,12 @@ static int ufs_qcom_pwr_change_notify(struct ufs_hba *hba,
+ 
+ 	switch (status) {
+ 	case PRE_CHANGE:
++		if (rate_a_min_spec && hba->dev_info.wspecversion >= rate_a_min_spec &&
++		    host_params->hs_rate == PA_HS_MODE_B) {
++			host_params->hs_rate = PA_HS_MODE_A;
++			dev_info(hba->dev, "UFS %x: HS Rate-A\n", hba->dev_info.wspecversion);
++		}
++
+ 		ret = ufshcd_negotiate_pwr_params(host_params, dev_max_params, dev_req_params);
+ 		if (ret) {
+ 			dev_err(hba->dev, "%s: failed to determine capabilities\n",
+@@ -747,6 +765,15 @@ static int ufs_qcom_pwr_change_notify(struct ufs_hba *hba,
+ 			return ret;
+ 		}
+ 
++		/* PHY still in the other rate (first init): stay on its rate, at most HS-G3, and reinit */
++		if (ufshcd_is_hs_mode(dev_req_params) && dev_req_params->hs_rate != host->phy_rate) {
++			dev_req_params->hs_rate = host->phy_rate;
++			dev_req_params->gear_tx = min_t(u32, dev_req_params->gear_tx, UFS_HS_G3);
++			dev_req_params->gear_rx = min_t(u32, dev_req_params->gear_rx, UFS_HS_G3);
++			hba->quirks |= UFSHCD_QUIRK_REINIT_AFTER_MAX_GEAR_SWITCH;
++			dev_info(hba->dev, "first init at HS-G%u, reinit for the PHY rate\n", dev_req_params->gear_tx);
++		}
++
+ 		/*
+ 		 * During UFS driver probe, always update the PHY gear to match the negotiated
+ 		 * gear, so that, if quirk UFSHCD_QUIRK_REINIT_AFTER_MAX_GEAR_SWITCH is enabled,
+@@ -759,7 +786,9 @@ static int ufs_qcom_pwr_change_notify(struct ufs_hba *hba,
+ 			 * initial phy_gear. Otherwise, update the phy_gear to
+ 			 * program the optimal gear setting during REINIT.
+ 			 */
+-			if (host->phy_gear == dev_req_params->gear_tx)
++			if (host->phy_rate != host_params->hs_rate)
++				;	/* gbos-nabu: reinit already requested for the PHY rate */
++			else if (host->phy_gear == dev_req_params->gear_tx)
+ 				hba->quirks &= ~UFSHCD_QUIRK_REINIT_AFTER_MAX_GEAR_SWITCH;
+ 			else
+ 				host->phy_gear = dev_req_params->gear_tx;
+diff --git a/drivers/ufs/host/ufs-qcom.h b/drivers/ufs/host/ufs-qcom.h
+index b9de17098..f8ad5becc 100644
+--- a/drivers/ufs/host/ufs-qcom.h
++++ b/drivers/ufs/host/ufs-qcom.h
+@@ -213,6 +213,8 @@ struct ufs_qcom_host {
+ 
+ 	struct ufs_host_params host_params;
+ 	u32 phy_gear;
++	/* gbos-nabu: HS rate the PHY is currently programmed for (PA_HS_MODE_A/B) */
++	u32 phy_rate;
+ 
+ 	bool esi_enabled;
+ };
+-- 
+2.56.1
+

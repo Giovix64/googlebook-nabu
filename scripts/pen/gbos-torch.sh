@@ -1,11 +1,12 @@
 #!/vendor/bin/sh
 # Torcia: rispecchia il file scritto dal tile "Flashlight" dell'app Device helper
-# (/data/media/<utente>/Android/data/com.gbos.penstatus/files/torch: 1/0) sul LED flash del PM8150L.
+# (/data/media/<utente>/Android/data/com.gbos.*/files/torch: 1/0) sul LED flash del PM8150L.
 last=""
 while true; do
   want=0
-  for f in /data/media/*/Android/data/com.gbos.penstatus/files/torch; do
-    [ "$(cat "$f" 2>/dev/null)" = 1 ] && want=1
+  for f in /data/media/*/Android/data/com.gbos.*/files/torch; do
+    v=; [ -f "$f" ] && read -r v < "$f"   # senza cat: un processo ogni 0,4 s teneva sveglia la CPU
+    [ "$v" = 1 ] && want=1
   done
   if [ "$want" != "$last" ]; then
     for l in /sys/class/leds/*flash*; do
@@ -14,5 +15,5 @@ while true; do
     done
     last="$want"
   fi
-  sleep 0.4
+  sleep 1
 done

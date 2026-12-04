@@ -1,0 +1,57 @@
+From 748e08ac474883bd4644435b9b86a090b3ff1dbd Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Mon, 30 Nov 2026 18:32:19 +0100
+Subject: [PATCH] nabu: dts camera, camcc con il solo MMCX e camera_vdig non
+ sempre acceso (reset casuali)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Con due domini (MMCX + MX) il GKI 6.12 non collegava i GDSC di camcc a MMCX: TITAN_TOP orfano, acceso con MMCX giù
+(schermo spento, sospensione) resettava il SoC. camera_vdig_1p2 era forzato sempre acceso da un ripiego di
+diagnostica del progetto originale.
+
+Assisted-by: LLM
+---
+ .../dts/qcom/sm8150-xiaomi-nabu-camera.dtsi     | 17 ++++++++++-------
+ 1 file changed, 10 insertions(+), 7 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu-camera.dtsi b/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu-camera.dtsi
+index 88a0c66ef..ea25bc2f9 100644
+--- a/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu-camera.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8150-xiaomi-nabu-camera.dtsi
+@@ -15,11 +15,11 @@ camera_vdig_1p2: camera-vdig-regulator {
+ 		regulator-max-microvolt = <1200000>;
+ 		regulator-enable-ramp-delay = <135>;
+ 		/*
+-		 * Diagnostic: the camera supplies counted 2 users but reported
+-		 * itself disabled, which matches the cameras dropping out until a
+-		 * reboot.  Pinning it on tells us whether that is the cause.
++		 * gbos-nabu: niente regulator-always-on (era un ripiego di diagnostica del progetto originale): la DVDD dei
++		 * sensori restava accesa da sola anche con i sensori spenti e le altre alimentazioni giù; il tablet si
++		 * resettava a caso con guasto di alimentazione segnalato al PMIC (FAULT_N). La accendono i driver dei
++		 * sensori quando servono.
+ 		 */
+-		regulator-always-on;
+ 		gpio = <&pm8150l_gpios 3 GPIO_ACTIVE_HIGH>;
+ 		enable-active-high;
+ 		vin-supply = <&vreg_s4a_1p8>;
+@@ -409,9 +409,12 @@ port@3 {
+ 	};
+ };
+ 
+-&camcc {
+-	power-domains = <&rpmhpd SM8150_MMCX>, <&rpmhpd SM8150_MX>;
+-};
++/*
++ * gbos-nabu: camcc con il SOLO dominio MMCX, come in sm8150.dtsi. Con due domini (MMCX + MX, dal progetto originale
++ * per 6.14) il GKI 6.12 non collega più i GDSC della camera a MMCX (gdsc_register lo fa solo con dev->pm_domain,
++ * cioè con un dominio solo): TITAN_TOP restava orfano e accenderlo con MMCX spento (schermo spento, sospensione,
++ * risveglio) resettava il SoC.
++ */
+ 
+ &camss {
+ 	vdda-phy-supply = <&vreg_l5a_0p8>;
+-- 
+2.56.1
+

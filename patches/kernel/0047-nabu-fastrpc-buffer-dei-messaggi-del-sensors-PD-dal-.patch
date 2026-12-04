@@ -1,0 +1,31 @@
+From 37dbf2ef6e6e2f7ac9abc1bb9661a306f0366947 Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Sun, 29 Nov 2026 23:36:08 +0100
+Subject: [PATCH] nabu: fastrpc, buffer dei messaggi del sensors PD dal remote
+ heap (fault SMMU all'attach su SM8150)
+
+---
+ drivers/misc/fastrpc.c | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/misc/fastrpc.c b/drivers/misc/fastrpc.c
+index b5e7a359c..f6b33d656 100644
+--- a/drivers/misc/fastrpc.c
++++ b/drivers/misc/fastrpc.c
+@@ -979,7 +979,12 @@ static int fastrpc_get_args(u32 kernel, struct fastrpc_invoke_ctx *ctx)
+ 
+ 	ctx->msg_sz = pkt_size;
+ 
+-	if (ctx->fl->sctx->sid)
++	/*
++	 * gbos-nabu (da "misc: fastrpc: Allocate message buffer from remote heap for sensors PD", Robin Snyders):
++	 * il sensors PD di SLPI (SM8150) si aspetta il buffer dei messaggi nella memoria fisica del remote heap;
++	 * allocato tramite la SMMU dava un context fault all'attach e il DSP andava in crash.
++	 */
++	if (ctx->fl->sctx->sid && ctx->fl->pd != SENSORS_PD)
+ 		err = fastrpc_buf_alloc(ctx->fl, dev, pkt_size, &ctx->buf);
+ 	else
+ 		err = fastrpc_remote_heap_alloc(ctx->fl, dev, pkt_size, &ctx->buf);
+-- 
+2.56.1
+

@@ -1,0 +1,266 @@
+diff --git a/src/ipa/libipa/camera_sensor_helper.cpp b/src/ipa/libipa/camera_sensor_helper.cpp
+index e3e3e53..7ae4d5f 100644
+--- a/src/ipa/libipa/camera_sensor_helper.cpp
++++ b/src/ipa/libipa/camera_sensor_helper.cpp
+@@ -753,6 +753,21 @@ public:
+ };
+ REGISTER_CAMERA_SENSOR_HELPER("ov64a40", CameraSensorHelperOv64a40)
+ 
++class CameraSensorHelperOv8856 : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperOv8856()
++	{
++		/*
++		 * The sensor exposes V4L2_CID_ANALOGUE_GAIN in 1/128 steps with
++		 * 0x80 (128) as 1x; the kernel driver writes the code straight
++		 * to register 0x3508.
++		 */
++		gain_ = AnalogueGainLinear{ 1, 0, 0, 128 };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("ov8856", CameraSensorHelperOv8856)
++
+ class CameraSensorHelperOv8858 : public CameraSensorHelper
+ {
+ public:
+@@ -779,6 +794,22 @@ public:
+ };
+ REGISTER_CAMERA_SENSOR_HELPER("ov8865", CameraSensorHelperOv8865)
+ 
++class CameraSensorHelperOv13b10 : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperOv13b10()
++	{
++		/*
++		 * V4L2_CID_ANALOGUE_GAIN is exposed in 1/128 steps with 0x80
++		 * (128) as 1x.  The kernel driver writes the code to register
++		 * 0x3508 shifted left by one, so the resulting gain in real
++		 * units is still code/128.
++		 */
++		gain_ = AnalogueGainLinear{ 1, 0, 0, 128 };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("ov13b10", CameraSensorHelperOv13b10)
++
+ class CameraSensorHelperOv13858 : public CameraSensorHelper
+ {
+ public:
+diff --git a/src/ipa/simple/algorithms/awb.cpp b/src/ipa/simple/algorithms/awb.cpp
+index 6fdaaca..6f3bf78 100644
+--- a/src/ipa/simple/algorithms/awb.cpp
++++ b/src/ipa/simple/algorithms/awb.cpp
+@@ -7,6 +7,7 @@
+ 
+ #include "awb.h"
+ 
++#include <cmath>
+ #include <numeric>
+ #include <stdint.h>
+ 
+@@ -25,6 +26,17 @@ LOG_DEFINE_CATEGORY(IPASoftAwb)
+ 
+ namespace ipa::soft::algorithms {
+ 
++/*
++ * gbos-nabu: il grey world puro sovracorregge le scene non grigie (legno, luce calda della stanza -> immagine viola
++ * sul Pad 5). Con "strength" < 1 nel tuning i guadagni diventano gains^strength: correzione parziale, i colori
++ * della scena restano un po' caldi ma naturali.
++ */
++int Awb::init([[maybe_unused]] IPAContext &context, const YamlObject &tuningData)
++{
++	strength_ = std::clamp(tuningData["strength"].get<float>(1.0f), 0.0f, 1.0f);
++	return 0;
++}
++
+ int Awb::configure(IPAContext &context,
+ 		   [[maybe_unused]] const IPAConfigInfo &configInfo)
+ {
+@@ -95,6 +107,8 @@ void Awb::process(IPAContext &context,
+ 		1.0,
+ 		sum.b() <= sum.g() / 4 ? 4.0f : static_cast<float>(sum.g()) / sum.b(),
+ 	} };
++	if (strength_ < 1.0f)
++		gains = { { std::pow(gains.r(), strength_), 1.0, std::pow(gains.b(), strength_) } };
+ 
+ 	RGB<double> rgbGains{ { 1 / gains.r(), 1 / gains.g(), 1 / gains.b() } };
+ 	context.activeState.awb.temperatureK = estimateCCT(rgbGains);
+diff --git a/src/ipa/simple/algorithms/awb.h b/src/ipa/simple/algorithms/awb.h
+index ad993f3..4278ea8 100644
+--- a/src/ipa/simple/algorithms/awb.h
++++ b/src/ipa/simple/algorithms/awb.h
+@@ -19,6 +19,7 @@ public:
+ 	Awb() = default;
+ 	~Awb() = default;
+ 
++	int init(IPAContext &context, const YamlObject &tuningData) override;
+ 	int configure(IPAContext &context, const IPAConfigInfo &configInfo) override;
+ 	void prepare(IPAContext &context,
+ 		     const uint32_t frame,
+@@ -29,6 +30,10 @@ public:
+ 		     IPAFrameContext &frameContext,
+ 		     const SwIspStats *stats,
+ 		     ControlList &metadata) override;
++
++private:
++	/* gbos-nabu: 1 = grey world pieno; < 1 correzione parziale (gains^strength) */
++	float strength_ = 1.0f;
+ };
+ 
+ } /* namespace ipa::soft::algorithms */
+diff --git a/src/libcamera/base/thread.cpp b/src/libcamera/base/thread.cpp
+index bcb25ba..c99f623 100644
+--- a/src/libcamera/base/thread.cpp
++++ b/src/libcamera/base/thread.cpp
+@@ -462,7 +462,12 @@ void Thread::setThreadAffinityInternal()
+ 		return;
+ 
+ 	const cpu_set_t &cpuset = data_->cpuset_.value();
++#ifdef __ANDROID__
++	/* bionic non ha pthread_setaffinity_np */
++	sched_setaffinity(pthread_gettid_np(thread_.native_handle()), sizeof(cpuset), &cpuset);
++#else
+ 	pthread_setaffinity_np(thread_.native_handle(), sizeof(cpuset), &cpuset);
++#endif
+ }
+ 
+ /**
+diff --git a/src/libcamera/pipeline/simple/simple.cpp b/src/libcamera/pipeline/simple/simple.cpp
+index 4a0b9f5..0c523a2 100644
+--- a/src/libcamera/pipeline/simple/simple.cpp
++++ b/src/libcamera/pipeline/simple/simple.cpp
+@@ -208,6 +208,7 @@ public:
+ 	void clear();
+ 
+ 	SimpleFrameInfo *find(uint32_t frame);
++	std::vector<uint32_t> frames() const;
+ 
+ private:
+ 	std::map<uint32_t, SimpleFrameInfo> frameInfo_;
+@@ -225,6 +226,14 @@ void SimpleFrames::destroy(uint32_t frame)
+ 	frameInfo_.erase(frame);
+ }
+ 
++std::vector<uint32_t> SimpleFrames::frames() const
++{
++	std::vector<uint32_t> v;
++	for (const auto &[frame, info] : frameInfo_)
++		v.push_back(frame);
++	return v;
++}
++
+ void SimpleFrames::clear()
+ {
+ 	frameInfo_.clear();
+@@ -292,6 +301,7 @@ public:
+ 			 Transform transform = Transform::Identity);
+ 	void imageBufferReady(FrameBuffer *buffer);
+ 	void clearIncompleteRequests();
++	void completeStalledRequests();
+ 
+ 	unsigned int streamIndex(const Stream *stream) const
+ 	{
+@@ -975,6 +985,30 @@ void SimpleCameraData::imageBufferReady(FrameBuffer *buffer)
+ 	tryCompleteRequest(request);
+ }
+ 
++void SimpleCameraData::completeStalledRequests()
++{
++	/* requests still waiting for a raw frame are cancelled by clearIncompleteRequests() */
++	std::set<Request *> waiting;
++	for (auto q = conversionQueue_; !q.empty(); q.pop())
++		waiting.insert(q.front().request);
++
++	for (uint32_t frame : frameInfo_.frames()) {
++		SimpleFrameInfo *info = frameInfo_.find(frame);
++		if (!info)
++			continue;
++		Request *request = info->request;
++		if (waiting.count(request) || request->status() != Request::RequestPending)
++			continue;
++		if (request->hasPendingBuffers()) {
++			frameInfo_.destroy(frame);
++			pipe()->cancelRequest(request);
++			continue;
++		}
++		info->metadataRequired = false;
++		tryCompleteRequest(request);
++	}
++}
++
+ void SimpleCameraData::clearIncompleteRequests()
+ {
+ 	while (!conversionQueue_.empty()) {
+@@ -1523,6 +1557,37 @@ int SimplePipelineHandler::configure(Camera *camera, CameraConfiguration *c)
+ 	if (ret < 0)
+ 		return ret;
+ 
++	/*
++	 * gbos-nabu: frame duration. Sensor drivers reset VBLANK to the mode's
++	 * minimum on setFormat(), so the soft IPA got an exposure limit of one
++	 * short frame (16 ms at 60 fps on the Pad 5) and, indoors, compensated
++	 * with the maximum analogue gain: very noisy images. With
++	 * LIBCAMERA_SIMPLE_FRAME_DURATION_US set, stretch VBLANK to that frame
++	 * duration and refresh the control limits, so that the AGC can use
++	 * longer exposures (it raises exposure before gain).
++	 */
++	if (const char *fd = utils::secure_getenv("LIBCAMERA_SIMPLE_FRAME_DURATION_US")) {
++		uint64_t targetUs = strtoull(fd, nullptr, 10);
++		IPACameraSensorInfo info{};
++		const ControlInfoMap &sensorCtrls = data->sensor_->controls();
++		auto vb = sensorCtrls.find(V4L2_CID_VBLANK);
++		if (targetUs && vb != sensorCtrls.end() &&
++		    !data->sensor_->sensorInfo(&info) && info.pixelRate && info.minLineLength) {
++			int64_t lines = static_cast<int64_t>(targetUs * info.pixelRate / 1000000 /
++							     info.minLineLength);
++			int32_t vblank = std::clamp<int64_t>(lines - info.outputSize.height,
++							     vb->second.min().get<int32_t>(),
++							     vb->second.max().get<int32_t>());
++			ControlList ctrls(sensorCtrls);
++			ctrls.set(V4L2_CID_VBLANK, vblank);
++			if (!data->sensor_->setControls(&ctrls)) {
++				data->sensor_->device()->updateControlInfo();
++				LOG(SimplePipeline, Info)
++					<< "Frame duration " << targetUs << " us: VBLANK " << vblank;
++			}
++		}
++	}
++
+ 	/* Configure the video node, taking into account any Bayer pattern change. */
+ 	V4L2PixelFormat videoFormat;
+ 	if (format.code == pipeConfig->code) {
+@@ -1715,6 +1780,16 @@ void SimplePipelineHandler::stopDevice(Camera *camera)
+ 
+ 	video->bufferReady.disconnect(data, &SimpleCameraData::imageBufferReady);
+ 
++	/*
++	 * gbos-nabu: requests whose buffers are done but whose IPA metadata will
++	 * never arrive (the soft ISP and its IPA are stopped) would stay queued
++	 * forever, and PipelineHandler::stop() then aborts the whole process on
++	 * ASSERT(queuedRequests_.empty()) in the middle of stopping the camera.
++	 * Complete them without metadata, or cancel them if a buffer is still
++	 * pending.
++	 */
++	data->completeStalledRequests();
++
+ 	data->frameInfo_.clear();
+ 	data->clearIncompleteRequests();
+ 	data->conversionBuffers_.clear();
+diff --git a/src/libcamera/process.cpp b/src/libcamera/process.cpp
+index 3090d75..29802d8 100644
+--- a/src/libcamera/process.cpp
++++ b/src/libcamera/process.cpp
+@@ -153,7 +153,12 @@ int Process::start(const std::string &path,
+ 	clone_args cargs = {};
+ 	int pidfd;
+ 
++#ifdef __ANDROID__
++	/* il kernel GKI di Android non ha gli user namespace: clone3 darebbe EINVAL */
++	cargs.flags = CLONE_PIDFD;
++#else
+ 	cargs.flags = CLONE_PIDFD | CLONE_NEWUSER | CLONE_NEWNET;
++#endif
+ 	cargs.pidfd = reinterpret_cast<uintptr_t>(&pidfd);
+ 	cargs.exit_signal = SIGCHLD;
+ 

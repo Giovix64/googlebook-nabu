@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: CC0-1.0
+#
+# Xiaomi nabu AAC OV8856 front-camera tuning for libcamera's simple IPA.
+# The CCMs were recovered from the BPS cc13 block in
+# com.qti.tuned.nabu_aac_ov8856_front.bin
+# (SHA256 5aa3e22bff5ec3381127a9590586c0f529204eeaa05a452e5b3d2cf9288bdf13).
+# Qualcomm's original CCT transition intervals are preserved by duplicating
+# the middle matrix at 3600 K and 5500 K.
+#
+# gbos-nabu: le CCM ricavate dal tuning Qualcomm davano una forte dominante magenta con l'ISP software di
+# libcamera (pensate per il dominio colore del BPS Qualcomm, dopo il suo bilanciamento): tolte. Restano
+# livello del nero, bilanciamento del bianco (grey world), regolazioni ed esposizione automatica.
+# gbos-nabu (0.4.36): livello del nero del sensore (64 su 10 bit), bilanciamento del bianco grey world parziale
+# (strength 0.8: il grey world pieno rendeva viola le scene calde), CCM identità solo per abilitare la saturazione
+# (gbos-uvcd chiede contrasto 1,4 e saturazione 1,2).
+%YAML 1.1
+---
+version: 1
+algorithms:
+  - BlackLevel:
+      blackLevel: 4096
+  - Awb:
+      strength: 0.8
+  - Ccm:
+      ccms:
+        - ct: 6500
+          ccm: [ 1, 0, 0, 0, 1, 0, 0, 0, 1 ]
+  - Adjust:
+  - Agc:
+...

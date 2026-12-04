@@ -1,0 +1,40 @@
+From a565c683dfe28f996f86ad7c256286d956fc3b85 Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Tue, 1 Dec 2026 11:08:01 +0100
+Subject: [PATCH] nabu: sm8150 mdss, percorso cpu-cfg sul config NoC (panico
+ SError ai registri del display)
+
+msm_mdss vota il bus dei registri (sm8150_data.reg_bus_bw = 76800) solo se il percorso "cpu-cfg" esiste nel DT; su
+sm8150 mancava, quindi nessuno teneva acceso il config NoC verso MDSS. Con il cavo USB staccato e lo schermo spento il
+bus poteva spegnersi: alla riaccensione la prima lettura/scrittura di MDP_TOP (dpu_hw_setup_clk_force_ctrl, da
+dpu_plane_sspp_update_pipe) dava un SError -> kernel panic (pstore, Pad 5).
+---
+ arch/arm64/boot/dts/qcom/sm8150.dtsi | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8150.dtsi b/arch/arm64/boot/dts/qcom/sm8150.dtsi
+index 6d63f9b7d..136bbcf4a 100644
+--- a/arch/arm64/boot/dts/qcom/sm8150.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8150.dtsi
+@@ -3804,9 +3804,16 @@ mdss: display-subsystem@ae00000 {
+ 			reg = <0 0x0ae00000 0 0x1000>;
+ 			reg-names = "mdss";
+ 
++			/*
++			 * gbos-nabu: "cpu-cfg" = path from the CPU to the display registers on the config NoC.
++			 * msm_mdss votes it (sm8150_data.reg_bus_bw = 76800) only if the path exists; without it
++			 * nothing kept CNOC up for MDSS and, with USB unplugged and the screen off, the first register
++			 * access at screen on (dpu_hw_setup_clk_force_ctrl) got an SError: kernel panic (Pad 5).
++			 */
+ 			interconnects = <&mmss_noc MASTER_MDP_PORT0 0 &mc_virt SLAVE_EBI_CH0 0>,
+-					<&mmss_noc MASTER_MDP_PORT1 0 &mc_virt SLAVE_EBI_CH0 0>;
+-			interconnect-names = "mdp0-mem", "mdp1-mem";
++					<&mmss_noc MASTER_MDP_PORT1 0 &mc_virt SLAVE_EBI_CH0 0>,
++					<&gem_noc MASTER_AMPSS_M0 0 &config_noc SLAVE_DISPLAY_CFG 0>;
++			interconnect-names = "mdp0-mem", "mdp1-mem", "cpu-cfg";
+ 
+ 			power-domains = <&dispcc MDSS_GDSC>;
+ 
+-- 
+2.56.1
+

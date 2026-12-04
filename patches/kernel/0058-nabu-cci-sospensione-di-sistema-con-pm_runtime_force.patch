@@ -1,0 +1,62 @@
+From 79d32b0b0ee19dcf0a6d0055e46de5f37f985070 Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Mon, 30 Nov 2026 23:20:57 +0100
+Subject: [PATCH] nabu: cci, sospensione di sistema con
+ pm_runtime_force_suspend/resume
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+cci_resume riaccendeva i clock e resettava/programmava la CCI anche quando era in runtime suspend con TITAN_TOP
+spento: "cam_cc_camnoc_axi_clk status stuck at 'off'" al risveglio (pm_test devices) e scritture su hardware senza
+alimentazione: probabile reset del SoC all'uscita dallo standby. Ora al risveglio si riaccende solo ciò che era
+acceso prima della sospensione.
+---
+ drivers/i2c/busses/i2c-qcom-cci.c | 30 +++++++-----------------------
+ 1 file changed, 7 insertions(+), 23 deletions(-)
+
+diff --git a/drivers/i2c/busses/i2c-qcom-cci.c b/drivers/i2c/busses/i2c-qcom-cci.c
+index 13f5e99f3..edbdc6260 100644
+--- a/drivers/i2c/busses/i2c-qcom-cci.c
++++ b/drivers/i2c/busses/i2c-qcom-cci.c
+@@ -516,30 +516,14 @@ static int __maybe_unused cci_resume_runtime(struct device *dev)
+ 	return ret;
+ }
+ 
+-static int __maybe_unused cci_suspend(struct device *dev)
+-{
+-	if (!pm_runtime_suspended(dev))
+-		return cci_suspend_runtime(dev);
+-
+-	return 0;
+-}
+-
+-static int __maybe_unused cci_resume(struct device *dev)
+-{
+-	int ret;
+-
+-	ret = cci_resume_runtime(dev);
+-	if (ret)
+-		return ret;
+-
+-	pm_runtime_mark_last_busy(dev);
+-	pm_request_autosuspend(dev);
+-
+-	return 0;
+-}
+-
+ static const struct dev_pm_ops qcom_cci_pm = {
+-	SET_SYSTEM_SLEEP_PM_OPS(cci_suspend, cci_resume)
++	/*
++	 * gbos-nabu: prima cci_suspend spegneva i clock solo se la CCI era attiva, ma cci_resume li riaccendeva e
++	 * resettava/programmava la CCI SEMPRE, anche se era in runtime suspend con TITAN_TOP spento: al risveglio
++	 * "cam_cc_camnoc_axi_clk status stuck at 'off'" e scritture su hardware senza alimentazione (reset del SoC
++	 * all'uscita dallo standby). pm_runtime_force_* riaccende al risveglio solo ciò che era acceso prima.
++	 */
++	SET_SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)
+ 	SET_RUNTIME_PM_OPS(cci_suspend_runtime, cci_resume_runtime, NULL)
+ };
+ 
+-- 
+2.56.1
+

@@ -1,0 +1,11 @@
+# Flatpak/Flathub (Bubblewrap): namespace utente e PID, SysV IPC (anche memoria condivisa per le app X11)
+CONFIG_USER_NS=y
+CONFIG_PID_NS=y
+CONFIG_SYSVIPC=y
+CONFIG_IPC_NS=y
+CONFIG_UTS_NS=y
+CONFIG_NET_NS=y
+# kernel e TUTTI i moduli compilati e firmati da noi: niente lista dei simboli KMI di Google (abi_symbollist) né
+# lista dei moduli protetti (generate da Kleaf)
+# CONFIG_TRIM_UNUSED_KSYMS is not set
+CONFIG_MODULE_SIG_PROTECT_LIST=""

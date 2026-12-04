@@ -1,0 +1,123 @@
+## 0.99.9
+- A new look for the setup, the welcome back screen, System update and Settings for tablet, in the Googlebook OS style: big expressive type, shapes that move and morph, grouped settings and new switches
+- Pen buttons: choose what each button does with a press and a long press: Magic Pointer, Circle to Search, Gemini, screenshot, quick note, back, or leave it to the app (Settings for tablet > Pen)
+- A short video shows what your tablet can do at the end of the setup and on this screen
+- If you choose Linux in the setup, it starts installing while the video plays
+- Quick Settings: auto-rotate and flashlight are there by default, and auto-rotate is the one that works on this tablet
+- The battery percentage is the real one (it showed 100% too early)
+- Linux games and apps that draw with the processor (for example SuperTuxKart) no longer show a black window
+- Device helper 2.6.0
+## 0.99
+- Linux apps open in their own windows, like Android apps: several at once, each with its own name and icon in the title bar and taskbar, and you can move, resize and close them
+- Flathub: install Linux apps from Flathub in GNOME Software, the new app store (in place of Synaptic). Flatpak apps run in their sandbox and appear in your app list like the others. This needed a new kernel (with user namespaces), built with all the tablet's drivers
+- Linux apps follow Android's dark theme
+- Touch in Linux apps: swipe to scroll, long press for right click, long press and drag to select or move
+- A keyboard button in every Linux app window opens the on-screen keyboard; Back works as Esc
+- Linux app names and icons in the app list always match
+- Cameras: the preview is upright, no longer turned sideways
+- Better battery life: fewer background wake-ups (system services meant for Chromebooks, log spam, frequent checks)
+- Device helper 2.5.4
+## 0.5
+- Linux audio playback goes through Android's media mixer. Existing Debian installations need `pulseaudio` and `libasound2-plugins`; restart Debian after installing them. Microphone capture is not included.
+- Linux starts D-Bus services when available. Discover's launch log is at `$XDG_RUNTIME_DIR/discover.log`. Synaptic remains available for package installation.
+- If Termux:X11 shows “Not connected” on a clean install, install the matching upstream APK as an update for the desktop Android user.
+- Device helper 2.5.2
+## 0.4.39
+- Set up Linux right from the first setup or the welcome screen after an update, together with an app store (Synaptic) to install Linux apps. They appear in your app list
+- Follow the Linux installation live: a progress bar in the Terminal app and a progress notification you can watch from any app
+- Linux apps: more of them start (for example OpenBoard), they always resize with their window, and installing works on networks that block public DNS servers (such as many universities)
+- The window for Linux apps (Termux:X11, open source) is now built in: nothing else to install
+- Device helper 2.5.1
+## 0.4.38
+- New Terminal app: a full Debian Linux (13, trixie) next to Android, with apt, sudo, developer tools and your Download folder in /mnt/shared. Set it up from the Terminal icon or from Settings for tablet. It runs directly on the tablet (Googlebook's own Linux terminal needs virtualization, which the Pad 5 doesn't have)
+- Linux apps with a window (for example a text editor) appear in the app list with their own name and icon, like Android apps. Apps you install with apt show up there by themselves. They fill their window and follow its size, use the GPU, react to touch directly, and a keyboard button over them opens the Android keyboard.
+- Device helper 2.5.0
+## 0.4.37
+- The built-in microphones work: voice recordings, calls and voice messages. If the sound system was slow to start, Settings for tablet > Microphone tells you to restart the tablet to turn the microphone on
+- Sound: the fix for the speakers and SoundWire during sleep is back (it was not the cause of the restarts)
+- Tablets upgraded to UFS 4.0 storage: the storage now uses the mode these parts need (they stopped on the boot logo). Not yet tested on an upgraded tablet: please report
+- Device helper 2.4.4
+## 0.4.36
+- Fixed: switching between the front and rear camera could restart the tablet or leave the camera frozen until a restart
+- Rear camera: autofocus. It focuses by itself when the camera opens and again when you point it at something else
+- Better photos: less noise in low light, more contrast, natural colours (no more purple tint)
+- Device helper 2.4.3
+## 0.4.35
+- Fixed: the tablet could restart by itself (or the screen stay black) when turning the screen on or off. The cause was found: the display's power supply could be left switched off while the screen was off
+- New Light standby, on by default (Settings for tablet > Power mode): with the screen off the tablet rests without going into deep sleep, which could also make it restart. It uses a little more battery
+- Speakers work again (they were silent in 0.4.22) and sound is ready about 20 seconds after startup. Videos play at the right speed again
+- Cameras: the front and rear cameras work in the Camera app. Switch between them with the button next to the shutter. Colours are natural, and the camera hardware is switched on only while an app is using it
+- After startup the cameras need a few seconds: a "Camera starting" notification tells you when they are ready. The preview is still turned sideways: this will be fixed in a future update
+- New setup for Googlebook OS, in place of Google's (no more forced Google update step): language, Wi-Fi, Google Account, screen lock, display size and refresh rate, power mode, auto-rotate, auto-brightness, cover lock, Linux and updates. It is translated into English, Italian, Spanish, French, German and Portuguese and can switch the language of the whole system
+- New "Welcome back" screen after every update: it shows what's new and lets you review the tablet settings
+- New update channels: Stable, Experimental (versions ending in E) and Not tested (versions ending in NT). Choose yours in Device helper > System update > Update channel. Before installing, the update screen lists the known problems of that version and what it fixes. Updates install as small incremental packages, also when you switch channel, and you can go back to a more stable channel
+- Updates now work also with Windows or Linux installed next to Android ("Could not select the new slot" fixed). After updating, set up your dual boot tool again (WOA Helper: back up the boot image again; Dualboot Kernel Patcher: patch the new boot image)
+- Fixed: the tablet could get stuck on a black screen while starting, especially right after an update
+- If an update can't switch to the new system, the Device helper now tells you why
+- Updated graphics driver: apps and the camera can use video frames directly on the graphics processor
+- A kernel log of every startup is kept on the tablet, to understand any restart
+- Device helper 2.4.2
+## 0.4.17
+- Faster startup: the startup animation appears about 15 seconds earlier
+- Fixed: the screen turned back on by itself after pressing the power button
+- Sound is available sooner after startup, and no longer stays missing until a restart
+- EXPERIMENTAL TEST - Auto-brightness: turn it on in Settings for tablet or in Quick Settings
+## 0.4.16
+- EXPERIMENTAL TEST - Auto-rotate screen: turn it on in Settings for tablet (uses the tablet's accelerometer)
+## 0.4.14
+- Smoother animations in Balanced mode (the app you're using gets a speed boost)
+- New Screen refresh rate option in Settings for tablet: 120 Hz or 60 Hz
+- EXPERIMENTAL TEST - automatic rotation, step 1: the sensor processor now stays on (screen rotation does not change yet)
+## 0.4.13
+- The startup animation is no longer upside down
+- Much better battery life: the processor no longer runs at full speed all the time
+- New Power mode in Settings for tablet: Performance, Balanced or Battery saver
+- The Device helper app now really updates with the system (it was stuck on an old version)
+## 0.4.12
+- Brightness slider works across its whole range (before, only the last third really changed the screen)
+## 0.4.11
+- Updates no longer get stuck: if the Wi-Fi drops, the download resumes where it stopped
+- Smaller updates more often (only the changes), also when you skipped a version
+## 0.4.10
+- Wi-Fi no longer drops on routers with band steering
+## 0.4.9
+- Fixed: the screen crashed with some video apps (YouTube Music)
+## 0.4.6
+- Fixed: the screen crashed with some video apps (YouTube Music)
+- The updater shows an error instead of getting stuck when the download can't start
+## 0.4.5
+- All 4 speakers really play now, in stereo
+## 0.4.4
+- All 4 speakers play, in stereo
+- The updater no longer gets stuck on "downloading" after installing a build from a PC
+## 0.4.3
+- Display size slider in Settings for tablet now works
+- "Lock when the cover is closed" works: turn it off and the screen stays on with the cover closed
+## 0.4.2
+- Speaker protection with your tablet's factory calibration: cleaner sound at high volume
+## 0.4.1
+- Louder speakers
+- Sound works in all apps (YouTube, music...) right after startup
+## 0.4.0
+- Speakers fixed: clean sound, no more buzzing
+- Better security: USB debugging asks for permission again, no more debug access over the network
+## 0.3.1
+- Bluetooth stays connected with the screen off: music and calls keep playing on your headphones
+- New "Settings for tablet" page in Settings: display size slider and "lock when the cover is closed"
+- Settings > System > System update now opens the Googlebook OS updater
+- Build number shows the Googlebook OS version
+- This welcome screen after every update
+## 0.2.11
+- Much faster Wi-Fi (over 100 Mbit/s on WPA2/WPA3 routers)
+## 0.2.10
+- On mixed WPA3/WPA2 networks the tablet uses WPA2
+## 0.2.7
+- 5 GHz Wi-Fi works on all routers, including single-name 2.4/5 GHz networks
+## 0.2.4
+- Bluetooth works
+## 0.2.2
+- November 2026 kernel
+## 0.2.0
+- Android security update: November 2026
+## 0.1.3
+- Install updates directly from the tablet

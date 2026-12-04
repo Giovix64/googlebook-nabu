@@ -1,13 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.gbos.penstatus" android:versionCode="3" android:versionName="1.2">
+    package="com.gbos.penstatus" android:versionCode="45" android:versionName="2.6.0">
     <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="32" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
-    <application android:label="Device helper" android:icon="@drawable/ic_pen">
+    <!-- privilegiati (app in system_ext/priv-app, elenco in privapp-permissions-gbos.xml) -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+    <uses-permission android:name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" />
+    <!-- lingua di sistema dal setup (LocalePicker.updateLocales, API nascosta: allowlist in sysconfig/gbos.xml) -->
+    <uses-permission android:name="android.permission.CHANGE_CONFIGURATION" />
+    <!-- nomi e icone delle app Linux nel launcher (overlay creati al volo, LinuxApps.publish) -->
+    <uses-permission android:name="android.permission.CHANGE_OVERLAY_PACKAGES" />
+    <!-- server X del Terminale Linux: il loader di Termux:X11 (nel nostro processo) legge l'app com.termux.x11 -->
+    <queries>
+        <package android:name="com.termux.x11" />
+    </queries>
+    <uses-permission android:name="com.gbos.linuxwindows.BIND" />
+    <!-- Cerchia e cerca dai pulsanti della penna (privilegiato: privapp-permissions-gbos.xml) -->
+    <uses-permission android:name="android.permission.ACCESS_CONTEXTUAL_SEARCH" />
+    <queries><package android:name="com.gbos.linuxwindows" /></queries>
+    <application android:label="Device helper" android:icon="@drawable/ic_launcher"
+        android:networkSecurityConfig="@xml/network_security_config">
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -15,8 +33,28 @@
             </intent-filter>
         </receiver>
         <service android:name=".PenService" android:exported="false" />
+        <!-- pulsante tastiera sopra le app Linux (Termux:X11): Indietro = tastiera di Android -->
+        <service android:name=".LinuxKeyboard" android:exported="true" android:label="@string/linux_kbd_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/linux_keyboard" />
+        </service>
         <service android:name=".RotateTile" android:exported="true" android:label="Rotate"
             android:icon="@drawable/ic_rotate"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service android:name=".AutoRotateTile" android:exported="true" android:label="Auto-rotate"
+            android:icon="@drawable/ic_rotate"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service android:name=".AutoBrightnessTile" android:exported="true" android:label="Auto-brightness"
+            android:icon="@drawable/ic_brightness_auto"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -29,6 +67,166 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+        <!-- Terminale Linux (Debian in contenitore, gbos-linux): icona propria nel launcher -->
+        <activity android:name=".LinuxActivity" android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:launchMode="singleTask"
+            android:label="@string/linux_term_name" android:icon="@drawable/ic_terminal"
+            android:taskAffinity="com.gbos.devicehelper.terminal"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|smallestScreenSize|density">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- App grafiche di Debian dal launcher (scorciatoie): avvia Linux, il server X e l'app, senza interfaccia -->
+        <activity android:name=".LinuxApps$Launcher" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"
+            android:noHistory="true" android:taskAffinity="com.gbos.devicehelper.linuxapp" />
+        <!-- 24 posti per le app grafiche di Linux nel launcher (nome e icona da overlay, accesi da gbos-linux) -->
+        <activity-alias android:name=".LinuxApp01" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_01" android:icon="@drawable/linux_icon_01">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinuxApp02" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_02" android:icon="@drawable/linux_icon_02">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinuxApp03" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_03" android:icon="@drawable/linux_icon_03">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinuxApp04" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_04" android:icon="@drawable/linux_icon_04">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinuxApp05" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_05" android:icon="@drawable/linux_icon_05">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinuxApp06" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_06" android:icon="@drawable/linux_icon_06">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinuxApp07" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_07" android:icon="@drawable/linux_icon_07">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinuxApp08" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_08" android:icon="@drawable/linux_icon_08">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinuxApp09" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_09" android:icon="@drawable/linux_icon_09">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinuxApp10" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_10" android:icon="@drawable/linux_icon_10">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinuxApp11" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_11" android:icon="@drawable/linux_icon_11">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinuxApp12" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_12" android:icon="@drawable/linux_icon_12">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinuxApp13" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_13" android:icon="@drawable/linux_icon_13">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinuxApp14" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_14" android:icon="@drawable/linux_icon_14">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinuxApp15" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_15" android:icon="@drawable/linux_icon_15">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinuxApp16" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_16" android:icon="@drawable/linux_icon_16">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinuxApp17" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_17" android:icon="@drawable/linux_icon_17">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinuxApp18" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_18" android:icon="@drawable/linux_icon_18">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinuxApp19" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_19" android:icon="@drawable/linux_icon_19">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinuxApp20" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_20" android:icon="@drawable/linux_icon_20">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinuxApp21" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_21" android:icon="@drawable/linux_icon_21">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinuxApp22" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_22" android:icon="@drawable/linux_icon_22">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinuxApp23" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_23" android:icon="@drawable/linux_icon_23">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LinuxApp24" android:targetActivity="com.gbos.penstatus.LinuxApps$Launcher"
+            android:enabled="false" android:exported="true" android:label="@string/linux_app_24" android:icon="@drawable/linux_icon_24">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <receiver android:name=".LinuxApps$Changed" android:exported="false" />
+        <activity android:name=".MainActivity" android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:launchMode="singleTop"
+            android:label="Device helper">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- Impostazioni > Sistema > Aggiornamento di sistema: il nostro updater (priorità sopra quello di GMS, 1) -->
+        <activity-alias android:name=".SystemUpdate" android:targetActivity="com.gbos.penstatus.MainActivity" android:exported="true"
+            android:label="System update">
+            <intent-filter android:priority="10">
+                <action android:name="android.settings.SYSTEM_UPDATE_SETTINGS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+        <!-- voce "Settings for tablet" nella pagina principale delle Impostazioni -->
+        <activity android:name=".TabletSettingsActivity" android:exported="true" android:label="Settings for tablet"
+            android:icon="@drawable/ic_tablet" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.homepage" />
+            <meta-data android:name="com.android.settings.order" android:value="-50" />
+            <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_settings_tablet" />
+            <meta-data android:name="com.android.settings.summary" android:value="Display size, cover lock" />
+        </activity>
+        <!-- Setup di Googlebook OS al posto di quello di Google (HOME + SETUP_WIZARD, priorità sopra il 5 di Google).
+             Alla fine imposta device_provisioned / user_setup_complete e si disattiva. -->
+        <activity android:name=".SetupActivity" android:exported="true" android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" android:label="Setup"
+            android:launchMode="singleTask"
+            android:configChanges="locale|layoutDirection|density|fontScale|screenSize|smallestScreenSize|screenLayout|orientation|uiMode|keyboard|keyboardHidden|navigation">
+            <intent-filter android:priority="10">
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.SETUP_WIZARD" />
+            </intent-filter>
+        </activity>
+        <!-- prova del setup senza toccare lo stato del dispositivo:
+             adb shell am start -n com.gbos.devicehelper/com.gbos.penstatus.SetupPreview -->
+        <activity-alias android:name=".SetupPreview" android:targetActivity="com.gbos.penstatus.SetupActivity"
+            android:exported="true" android:label="Setup preview" />
+        <!-- "Bentornato" con le novità, una volta dopo ogni aggiornamento di sistema (al posto della vecchia WelcomeActivity) -->
+        <activity-alias android:name=".WelcomeBack" android:targetActivity="com.gbos.penstatus.SetupActivity"
+            android:exported="false" android:label="Welcome back" />
         <activity android:name=".StartActivity" android:exported="true"
             android:theme="@android:style/Theme.NoDisplay" />
     </application>

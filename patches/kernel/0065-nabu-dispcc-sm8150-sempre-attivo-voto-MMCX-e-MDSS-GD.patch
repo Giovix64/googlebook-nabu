@@ -1,0 +1,58 @@
+From cfc9de9d76d35605146279cdd343632ac86f4996 Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Tue, 1 Dec 2026 14:03:34 +0100
+Subject: [PATCH] nabu: dispcc sm8150 sempre attivo (voto MMCX) e MDSS GDSC in
+ controllo software: causa dei riavvii allo schermo
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+MDSS_GDSC è un sottodominio di MMCX senza stato di prestazione proprio: con dispcc sospeso (schermo spento) MMCX
+restava a livello 0 e all'accensione il GDSC non si accendeva ("mdss_gdsc status stuck at 'off'"). In controllo
+hardware l'errore passava inosservato e il primo accesso ai registri MDSS dava SError/panico o reset silenzioso;
+in controllo software la DSI falliva (-16) e lo schermo restava nero (0.4.31). fw_devlink non può collegare
+mdss -> dispcc per il ciclo di clock dispcc <-> PHY DSI. Provato sul tablet: dispcc forzato attivo
+(power/control=on) + GDSC in software = accensioni pulite, nessun errore.
+---
+ drivers/clk/qcom/dispcc-sm8250.c | 18 ++++++++++++++++--
+ 1 file changed, 16 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/clk/qcom/dispcc-sm8250.c b/drivers/clk/qcom/dispcc-sm8250.c
+index 884bbd3fb..3ccff483a 100644
+--- a/drivers/clk/qcom/dispcc-sm8250.c
++++ b/drivers/clk/qcom/dispcc-sm8250.c
+@@ -1152,7 +1152,11 @@ static struct gdsc mdss_gdsc = {
+ 		.name = "mdss_gdsc",
+ 	},
+ 	.pwrsts = PWRSTS_OFF_ON,
+-	.flags = HW_CTRL | RETAIN_FF_ENABLE,
++	/*
++	 * gbos-nabu: software control, as the downstream SDE driver does for video-mode panels. In hardware control
++	 * a GDSC that failed to power up (see the probe) went unnoticed and the first register access crashed.
++	 */
++	.flags = RETAIN_FF_ENABLE,
+ };
+ 
+ static struct clk_regmap *disp_cc_sm8250_clocks[] = {
+@@ -1376,7 +1380,17 @@ static int disp_cc_sm8250_probe(struct platform_device *pdev)
+ 
+ 	ret = qcom_cc_really_probe(&pdev->dev, &disp_cc_sm8250_desc, regmap);
+ 
+-	pm_runtime_put(&pdev->dev);
++	/*
++	 * gbos-nabu (Pad 5, sm8150): keep dispcc runtime-active, i.e. keep its MMCX vote (required-opps low_svs).
++	 * MDSS_GDSC is a subdomain of MMCX but has no performance state of its own: with dispcc runtime-suspended
++	 * (screen off) MMCX sat at level 0, and at screen on genpd turned MMCX "on" at level 0 and the GDSC could not
++	 * power up ("mdss_gdsc status stuck at 'off'"). In hardware control that went unnoticed and the first MDSS
++	 * register access gave an SError / silent reset; in software control the DSI PHY failed (-16) and the screen
++	 * stayed black. fw_devlink can't add the runtime-PM link mdss -> dispcc because of the dispcc <-> DSI PHY
++	 * clock cycle. Verified on the tablet: forcing dispcc active (power/control=on) fixed screen-on.
++	 */
++	if (ret || !of_device_is_compatible(pdev->dev.of_node, "qcom,sm8150-dispcc"))
++		pm_runtime_put(&pdev->dev);
+ 
+ 	return ret;
+ }
+-- 
+2.56.1
+

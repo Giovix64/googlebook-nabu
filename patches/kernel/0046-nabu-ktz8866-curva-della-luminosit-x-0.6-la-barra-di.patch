@@ -1,0 +1,68 @@
+From 5f6c9c520d436c3d178b6a51dc84b167607fdfdb Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Sun, 29 Nov 2026 22:22:20 +0100
+Subject: [PATCH] =?UTF-8?q?nabu:=20ktz8866,=20curva=20della=20luminosit?=
+ =?UTF-8?q?=C3=A0=20x^0.6=20(la=20barra=20di=20Android=20variava=20solo=20?=
+ =?UTF-8?q?nell'ultimo=20terzo)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ drivers/video/backlight/ktz8866.c | 37 ++++++++++++++++++++++++++++++-
+ 1 file changed, 36 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/video/backlight/ktz8866.c b/drivers/video/backlight/ktz8866.c
+index 2e508741c..8c1d94942 100644
+--- a/drivers/video/backlight/ktz8866.c
++++ b/drivers/video/backlight/ktz8866.c
+@@ -68,10 +68,45 @@ static int ktz8866_update_bits(struct ktz8866 *ktz, unsigned int reg,
+ 	return regmap_update_bits(ktz->regmap, reg, mask, val);
+ }
+ 
++/*
++ * Curva della luminosità: Android manda un valore lineare in luce (0..2047) e la sua barra usa già una
++ * curva gamma, quindi con il driver lineare quasi tutta la variazione visibile sta nell'ultimo terzo della
++ * barra (a metà barra il LED è all'8%). Come il kernel Xiaomi, il valore passa da una curva x^0.6
++ * (tabella a passi di 32, interpolata). curve=0 torna al comportamento lineare.
++ */
++static bool curve = true;
++module_param(curve, bool, 0644);
++MODULE_PARM_DESC(curve, "Apply a perceptual brightness curve (x^0.6)");
++
++static const u16 ktz8866_curve[65] = {
++	0, 169, 256, 326, 388, 444, 495, 543, 588,
++	631, 672, 712, 750, 787, 823, 857, 891, 924,
++	957, 988, 1019, 1049, 1079, 1108, 1137, 1165, 1193,
++	1220, 1247, 1273, 1300, 1325, 1351, 1376, 1401, 1426,
++	1450, 1474, 1498, 1521, 1544, 1567, 1590, 1613, 1635,
++	1658, 1680, 1701, 1723, 1744, 1766, 1787, 1808, 1829,
++	1849, 1870, 1890, 1910, 1930, 1950, 1970, 1989, 2009,
++	2028, 2047,
++};
++
++static unsigned int ktz8866_map(unsigned int b)
++{
++	unsigned int i, f, v;
++
++	if (!curve || b == 0)
++		return b;
++	if (b >= MAX_BRIGHTNESS)
++		return MAX_BRIGHTNESS;
++	i = b / 32;
++	f = b % 32;
++	v = (ktz8866_curve[i] * (32 - f) + ktz8866_curve[i + 1] * f + 16) / 32;
++	return clamp(v, 1u, (unsigned int)MAX_BRIGHTNESS);
++}
++
+ static int ktz8866_backlight_update_status(struct backlight_device *backlight_dev)
+ {
+ 	struct ktz8866 *ktz = bl_get_data(backlight_dev);
+-	unsigned int brightness = backlight_get_brightness(backlight_dev);
++	unsigned int brightness = ktz8866_map(backlight_get_brightness(backlight_dev));
+ 
+ 	if (!ktz->led_on && brightness > 0) {
+ 		ktz8866_update_bits(ktz, BL_EN, BL_EN_BIT, BL_EN_BIT);
+-- 
+2.56.1
+

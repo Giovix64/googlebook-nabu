@@ -1,0 +1,75 @@
+From b127d4001dabb8fec461ffbde82398c9467e69c9 Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Mon, 30 Nov 2026 08:55:36 +0100
+Subject: [PATCH] nabu: camss, crop verticale RDI nella CSID e margine sui
+ buffer (il VFE scriveva oltre il buffer e resettava il SoC)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Il write master RDI del VFE 170 è frame-based e non ha un limite di dimensione: con la fotocamera posteriore
+(ov13b10) le righe in più del sensore finivano oltre l'ultimo buffer, che su nabu termina a 4 GiB di IOVA, e la
+protezione della memoria resettava il SoC dopo pochi secondi di streaming. La CSID ora taglia le righe oltre
+l'altezza del formato (RPP_VCROP, come il driver downstream) e i buffer hanno 1/8 di margine.
+
+Assisted-by: LLM
+---
+ .../media/platform/qcom/camss/camss-csid-gen2.c   | 15 +++++++++++++++
+ drivers/media/platform/qcom/camss/camss-video.c   |  7 ++++++-
+ 2 files changed, 21 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/media/platform/qcom/camss/camss-csid-gen2.c b/drivers/media/platform/qcom/camss/camss-csid-gen2.c
+index 0784bb198..e090835bc 100644
+--- a/drivers/media/platform/qcom/camss/camss-csid-gen2.c
++++ b/drivers/media/platform/qcom/camss/camss-csid-gen2.c
+@@ -120,6 +120,11 @@
+ 							+ 0x100 * (rdi))
+ #define CSID_RDI_IRQ_SUBSAMPLE_PERIOD(rdi)		((csid_is_lite(csid) ? 0x218 : 0x318)\
+ 							+ 0x100 * (rdi))
++#define CSID_RDI_RPP_HCROP(rdi)			((csid_is_lite(csid) ? 0x21c : 0x31c)\
++							+ 0x100 * (rdi))
++#define CSID_RDI_RPP_VCROP(rdi)			((csid_is_lite(csid) ? 0x220 : 0x320)\
++							+ 0x100 * (rdi))
++#define		RDI_RPP_CROP_END		16
+ #define CSID_RDI_RPP_PIX_DROP_PATTERN(rdi)		((csid_is_lite(csid) ? 0x224 : 0x324)\
+ 							+ 0x100 * (rdi))
+ #define CSID_RDI_RPP_PIX_DROP_PERIOD(rdi)		((csid_is_lite(csid) ? 0x228 : 0x328)\
+@@ -305,6 +310,16 @@ static void __csid_configure_rdi_stream(struct csid_device *csid, u8 enable, u8
+ 	val |= format->data_type << RDI_CFG0_DATA_TYPE;
+ 	val |= vc << RDI_CFG0_VIRTUAL_CHANNEL;
+ 	val |= dt_id << RDI_CFG0_DT_ID;
++	/*
++	 * gbos-nabu: il write master RDI del VFE è "frame-based" e scrive tutto ciò che riceve, senza limite: righe
++	 * in più dal sensore finiscono oltre il buffer (su nabu l'ultimo buffer termina a 4 GiB di IOVA) e la
++	 * protezione della memoria resetta il SoC. Si tagliano le righe oltre l'altezza del formato.
++	 */
++	if (input_format->height) {
++		val |= 1 << RDI_CFG0_CROP_V_EN;
++		writel_relaxed((input_format->height - 1) << RDI_RPP_CROP_END,
++			       csid->base + CSID_RDI_RPP_VCROP(vc));
++	}
+ 	writel_relaxed(val, csid->base + CSID_RDI_CFG0(vc));
+ 
+ 	/* CSID_TIMESTAMP_STB_POST_IRQ */
+diff --git a/drivers/media/platform/qcom/camss/camss-video.c b/drivers/media/platform/qcom/camss/camss-video.c
+index 3d296ff57..db7ff293b 100644
+--- a/drivers/media/platform/qcom/camss/camss-video.c
++++ b/drivers/media/platform/qcom/camss/camss-video.c
+@@ -137,8 +137,13 @@ static int video_queue_setup(struct vb2_queue *q,
+ 
+ 	*num_planes = format->num_planes;
+ 
++	/*
++	 * gbos-nabu: margine di 1/8 (arrotondato alla pagina). Il write master RDI non ha un limite di dimensione:
++	 * se il sensore manda righe più lunghe del previsto si scrive nel margine invece che fuori dal buffer.
++	 */
+ 	for (i = 0; i < *num_planes; i++)
+-		sizes[i] = format->plane_fmt[i].sizeimage;
++		sizes[i] = PAGE_ALIGN(format->plane_fmt[i].sizeimage +
++				      format->plane_fmt[i].sizeimage / 8);
+ 
+ 	return 0;
+ }
+-- 
+2.56.1
+

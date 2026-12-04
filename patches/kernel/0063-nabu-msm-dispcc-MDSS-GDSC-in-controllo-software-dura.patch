@@ -1,0 +1,115 @@
+From f6668877ad2dc8d95d8300ee9d4739717b17cdc3 Mon Sep 17 00:00:00 2001
+From: gbos-nabu <gbos-nabu@localhost>
+Date: Tue, 1 Dec 2026 13:43:04 +0100
+Subject: [PATCH] nabu: msm/dispcc, MDSS GDSC in controllo software durante i
+ commit se collassato (diagnostica + correzione)
+
+Il GDSC del display resta in controllo hardware (serve all'accensione del pannello dual DSI, vedi 0.4.31) ma ha anche
+HW_CTRL_TRIGGER: dpu_kms_enable_commit legge lo stato reale (DISP_CC_MDSS_GDSCR bit 31) e, se il core lo ha
+collassato, lo forza acceso in controllo software per la durata del commit (dev_pm_genpd_set_hwmode). Parametro
+msm.gbos_gdsc_mode (0 solo log, 1 forza se collassato, 2 sempre software), contatori gbos_gdsc_collapsed/commits.
+---
+ drivers/clk/qcom/dispcc-sm8250.c        |  3 +-
+ drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c | 56 +++++++++++++++++++++++++
+ 2 files changed, 58 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/clk/qcom/dispcc-sm8250.c b/drivers/clk/qcom/dispcc-sm8250.c
+index 884bbd3fb..929fc4a65 100644
+--- a/drivers/clk/qcom/dispcc-sm8250.c
++++ b/drivers/clk/qcom/dispcc-sm8250.c
+@@ -1152,7 +1152,8 @@ static struct gdsc mdss_gdsc = {
+ 		.name = "mdss_gdsc",
+ 	},
+ 	.pwrsts = PWRSTS_OFF_ON,
+-	.flags = HW_CTRL | RETAIN_FF_ENABLE,
++	/* gbos-nabu: HW_CTRL_TRIGGER so that msm can switch it to software control around commits */
++	.flags = HW_CTRL | HW_CTRL_TRIGGER | RETAIN_FF_ENABLE,
+ };
+ 
+ static struct clk_regmap *disp_cc_sm8250_clocks[] = {
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c
+index 9bcae53c4..eef46382a 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c
+@@ -33,6 +33,7 @@
+ #include "dpu_hw_vbif.h"
+ #include "dpu_kms.h"
+ #include "dpu_plane.h"
++#include <linux/pm_domain.h>
+ #include "dpu_vbif.h"
+ #include "dpu_writeback.h"
+ 
+@@ -416,15 +417,70 @@ static void dpu_kms_disable_vblank(struct msm_kms *kms, struct drm_crtc *crtc)
+ 	dpu_crtc_vblank(crtc, false);
+ }
+ 
++/*
++ * gbos-nabu (Pad 5, sm8150): the MDSS GDSC is in hardware control (HW_CTRL) and the MDSS core can collapse it
++ * while the driver keeps runtime PM active. Register accesses then got an SError (kernel panic, three times in
++ * pstore, dpu_hw_setup_clk_force_ctrl) or no answer at all (silent reset), at screen on/off. Removing HW_CTRL broke
++ * the panel power-on (0.4.31), so the GDSC stays in hardware control and is switched to software control
++ * (dev_pm_genpd_set_hwmode, HW_CTRL_TRIGGER) around commits:
++ *   gbos_gdsc_mode=0  only log when a commit starts with the GDSC collapsed
++ *   gbos_gdsc_mode=1  if it is collapsed, force it on in software control for that commit (default)
++ *   gbos_gdsc_mode=2  software control during every commit
++ * The GDSC status is read from DISP_CC_MDSS_GDSCR (0x0af03000, bit 31 PWR_ON), in the always-on dispcc block.
++ */
++static int gbos_gdsc_mode = 1;
++module_param(gbos_gdsc_mode, int, 0644);
++MODULE_PARM_DESC(gbos_gdsc_mode, "MDSS GDSC around commits: 0 log, 1 force on if collapsed, 2 always software");
++static void __iomem *gbos_gdscr;
++static bool gbos_gdsc_sw;
++static unsigned int gbos_gdsc_collapsed, gbos_gdsc_commits;
++module_param(gbos_gdsc_collapsed, uint, 0444);
++module_param(gbos_gdsc_commits, uint, 0444);
++
++static bool gbos_gdsc_on(void)
++{
++	if (!gbos_gdscr)
++		gbos_gdscr = ioremap(0x0af03000, 4);
++	return !gbos_gdscr || (readl(gbos_gdscr) & BIT(31));
++}
++
+ static void dpu_kms_enable_commit(struct msm_kms *kms)
+ {
+ 	struct dpu_kms *dpu_kms = to_dpu_kms(kms);
++	struct device *mdss = dpu_kms->pdev->dev.parent;
++	bool on;
++
+ 	pm_runtime_get_sync(&dpu_kms->pdev->dev);
++	gbos_gdsc_commits++;
++	on = gbos_gdsc_on();
++	if (!on) {
++		gbos_gdsc_collapsed++;
++		pr_err("gbos: MDSS GDSC collapsed at commit start (%u/%u commits, mode %d)\n",
++		       gbos_gdsc_collapsed, gbos_gdsc_commits, gbos_gdsc_mode);
++	}
++	if (mdss && (gbos_gdsc_mode == 2 || (gbos_gdsc_mode == 1 && !on))) {
++		int i;
++
++		if (!dev_pm_genpd_set_hwmode(mdss, false)) {
++			gbos_gdsc_sw = true;
++			for (i = 0; i < 100 && !gbos_gdsc_on(); i++)
++				udelay(10);
++			if (!on)
++				pr_err("gbos: MDSS GDSC forced on in software control: %s\n",
++				       gbos_gdsc_on() ? "on" : "STILL OFF");
++		}
++	}
+ }
+ 
+ static void dpu_kms_disable_commit(struct msm_kms *kms)
+ {
+ 	struct dpu_kms *dpu_kms = to_dpu_kms(kms);
++	struct device *mdss = dpu_kms->pdev->dev.parent;
++
++	if (gbos_gdsc_sw && mdss) {
++		dev_pm_genpd_set_hwmode(mdss, true);
++		gbos_gdsc_sw = false;
++	}
+ 	pm_runtime_put_sync(&dpu_kms->pdev->dev);
+ }
+ 
+-- 
+2.56.1
+

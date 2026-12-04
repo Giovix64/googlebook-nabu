@@ -1,0 +1,31 @@
+From 1f6cf28ce9929fc5e17c0affe7a29697e3b539be Mon Sep 17 00:00:00 2001
+From: pulpoff <pashkovsky@gmail.com>
+Date: Wed, 25 Nov 2026 03:55:17 +0100
+Subject: [PATCH 54/56] media: qcom: camss: camss_find_sensor: an entity
+ without pads has no sensor
+
+camss_find_sensor() takes entity->pads[0] unchecked. An entity that has
+not been through media_entity_pads_init() has no pads, and so no sensor
+behind it: return NULL for it, as for any other entity without a sensor.
+---
+ drivers/media/platform/qcom/camss/camss.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/drivers/media/platform/qcom/camss/camss.c b/drivers/media/platform/qcom/camss/camss.c
+index 79b941f93..76e34de43 100644
+--- a/drivers/media/platform/qcom/camss/camss.c
++++ b/drivers/media/platform/qcom/camss/camss.c
+@@ -1778,6 +1778,10 @@ struct media_entity *camss_find_sensor(struct media_entity *entity)
+ 	struct media_pad *pad;
+ 
+ 	while (1) {
++		/* not yet through media_entity_pads_init(): no sensor behind it */
++		if (!entity->num_pads || !entity->pads)
++			return NULL;
++
+ 		pad = &entity->pads[0];
+ 		if (!(pad->flags & MEDIA_PAD_FL_SINK))
+ 			return NULL;
+-- 
+2.56.1
+
