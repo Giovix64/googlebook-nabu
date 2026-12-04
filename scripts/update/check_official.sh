@@ -3,7 +3,7 @@
 # la base del port. Fonte: catalogo pubblico delle immagini di recovery di Google.
 # Uso: check_official.sh [build attuale]   (default: quella della release corrente)
 set -euo pipefail
-CURRENT=${1:-16693588_CL3B.260622.276.R5}
+CURRENT=${1:-16833189_CL3B.260622.286.R2}   # base attuale (novembre)
 CATALOG=https://dl.google.com/dl/edgedl/device/recovery/production_recovery.json
 curl -sfL "$CATALOG" | python3 -I -c '
 import json, sys
