@@ -91,6 +91,7 @@ public class SetupActivity extends Activity {
             return;
         }
         prefs = getSharedPreferences("setup", MODE_PRIVATE);
+        if (!test && !update) landscape();
         if (b != null) {
             step = b.getInt("step");
             accountAdded = b.getBoolean("account");
@@ -725,6 +726,19 @@ public class SetupActivity extends Activity {
         if (!prefs.getBoolean("linux", false) || !"none".equals(LinuxApps.status(this))) return;
         startActivity(new Intent().setClassName(this, "com.gbos.penstatus.LinuxActivity").putExtra("auto_setup", true)
                 .putExtra("store", prefs.getBoolean("linux_store", true)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+
+    /**
+     * The panel is portrait (rotation 0 = portrait): on a fresh install the setup started upright. Turn the screen
+     * landscape (user_rotation 1, as the tablet is used with the keyboard cover) unless it is already landscape.
+     */
+    private void landscape() {
+        try {
+            int r = getDisplay() == null ? 0 : getDisplay().getRotation();
+            if (r == android.view.Surface.ROTATION_90 || r == android.view.Surface.ROTATION_270) return;
+            Settings.System.putInt(getContentResolver(), Settings.System.ACCELEROMETER_ROTATION, 0);
+            Settings.System.putInt(getContentResolver(), Settings.System.USER_ROTATION, android.view.Surface.ROTATION_90);
+        } catch (Exception ignored) { }
     }
 
     static boolean isProvisioned(android.content.Context c) {
