@@ -205,6 +205,35 @@ public final class LinuxApps {
     /** Richiesta per gbos-ota (file in files/ota). Le richieste allo stesso file sono in fila: la successiva aspetta
      *  che gbos-ota abbia raccolto la precedente (prima due app aperte di seguito: la seconda cancellava la prima,
      *  e su FUSE renameTo non sovrascrive un file esistente). */
+    /** GNOME Software (Linux app store) in the catalog of the installed Linux apps. */
+    static boolean storeInstalled(Context c) {
+        try {
+            java.io.File f = new java.io.File(new java.io.File(c.getExternalFilesDir(null), "linux/catalog"), "apps.tsv");
+            for (String line : java.nio.file.Files.readAllLines(f.toPath()))
+                if (line.startsWith("org.gnome.Software\t")) return true;
+        } catch (Exception ignored) { }
+        return false;
+    }
+
+    /** The system scripts can install the app store after the setup (gbos-ota writes files/ota/linux_features). */
+    static boolean systemHasStore(Context c) {
+        try {
+            String v = new String(java.nio.file.Files.readAllBytes(new java.io.File(
+                    new java.io.File(c.getExternalFilesDir(null), "ota"), "linux_features").toPath()), "UTF-8");
+            return (" " + v.trim() + " ").contains(" store ");
+        } catch (Exception e) { return false; }
+    }
+
+    /** Asks gbos-linux to install the app store; the state goes to files/ota/linux_store_status. */
+    static boolean installStore(Context c) {
+        if (!request(c, "linux_cmd", "store")) return false;
+        try (java.io.FileOutputStream o = new java.io.FileOutputStream(new java.io.File(
+                new java.io.File(c.getExternalFilesDir(null), "ota"), "linux_store_status"))) {
+            o.write("installing".getBytes("UTF-8"));
+        } catch (Exception ignored) { }
+        return true;
+    }
+
     static boolean request(Context c, String name, String value) {
         synchronized (REQ_LOCK) {
             File dir = new File(c.getExternalFilesDir(null), "ota");

@@ -1,3 +1,7 @@
+## 1.0.1
+- Linux app store (GNOME Software with Flathub): if you skipped it in the setup, the welcome back screen offers it, and you can install it any time from Settings for tablet > Linux
+- Fixed: a big empty box in Settings for tablet > Linux after tapping Install
+- Device helper 2.6.2
 ## 0.99.9
 - A new look for the setup, the welcome back screen, System update and Settings for tablet, in the Googlebook OS style: big expressive type, shapes that move and morph, grouped settings and new switches
 - Pen buttons: choose what each button does with a press and a long press: Magic Pointer, Circle to Search, Gemini, screenshot, quick note, back, or leave it to the app (Settings for tablet > Pen)

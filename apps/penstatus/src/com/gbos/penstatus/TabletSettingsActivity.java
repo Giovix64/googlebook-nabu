@@ -679,20 +679,19 @@ public class TabletSettingsActivity extends Activity {
     private void storeRow() {
         boolean installed = storeInstalled();
         String st = readOta("linux_store_status", "");
-        boolean busy = st.equals("installing") && !installed;
+        boolean busy = st.equals("installing") && !installed && systemHasStore();
         LinearLayout g = addGroup();
         View end;
         if (installed) end = u.chip(u.t("Installed", "Installato"), Ui.GREEN_C, Ui.ON_GREEN_C);
         else if (busy) {
             Ui.WavyRing r = new Ui.WavyRing(this, 4);
             r.setIndeterminate(true);
-            r.setLayoutParams(new LinearLayout.LayoutParams(u.dp(48), u.dp(48)));
+            r.setMinimumWidth(u.dp(48));
+            r.setMinimumHeight(u.dp(48));
             end = r;
-        } else end = u.button(u.t("Install", "Installa"), Ui.FILLED, 48, () -> {
-            if (LinuxApps.request(this, "linux_cmd", "store")) {
-                writeOta("linux_store_status", "installing");
-                showSection(section, false);
-            }
+        } else if (!systemHasStore()) end = null;
+        else end = u.button(u.t("Install", "Installa"), Ui.FILLED, 48, () -> {
+            if (LinuxApps.installStore(this)) showSection(section, false);
         });
         String desc = installed ? u.t("GNOME Software with Flathub: find it in your app list as Software.",
                 "GNOME Software con Flathub: lo trovi nell'elenco delle app come Software.")
@@ -700,6 +699,8 @@ public class TabletSettingsActivity extends Activity {
                         "Installazione in corso… ci vuole qualche minuto. Puoi continuare a usare il tablet.")
                 : st.equals("error") ? u.t("The installation didn't work: check the internet connection and try again.",
                         "L'installazione non è riuscita: controlla la connessione e riprova.")
+                : !systemHasStore() ? u.t("Needs a newer Googlebook OS: update from System update.",
+                        "Richiede un Googlebook OS più recente: aggiorna da Aggiornamento di sistema.")
                 : u.t("GNOME Software with Flathub, to find and install thousands of Linux apps.",
                         "GNOME Software con Flathub, per cercare e installare migliaia di app Linux.");
         g.addView(u.row(u.t("Linux app store", "App store Linux"), desc, end));
@@ -707,14 +708,9 @@ public class TabletSettingsActivity extends Activity {
         if (busy) h.postDelayed(() -> { if (section.equals("linux") && !isFinishing()) showSection(section, false); }, 4000);
     }
 
-    private boolean storeInstalled() {
-        try {
-            File f = new File(new File(getExternalFilesDir(null), "linux/catalog"), "apps.tsv");
-            for (String line : java.nio.file.Files.readAllLines(f.toPath()))
-                if (line.startsWith("org.gnome.Software\t")) return true;
-        } catch (Exception ignored) { }
-        return false;
-    }
+    private boolean systemHasStore() { return LinuxApps.systemHasStore(this); }
+
+    private boolean storeInstalled() { return LinuxApps.storeInstalled(this); }
 
     private void writeOta(String name, String value) {
         try {

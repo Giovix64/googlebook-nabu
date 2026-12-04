@@ -243,6 +243,11 @@ while true; do
       echo "$v" > "$d/version.tmp"; chown "$($TB/stat -c %u:%g "$d")" "$d/version.tmp"
       chcon "$($TB/ls -Zd "$d" | cut -d' ' -f1)" "$d/version.tmp" 2>/dev/null; mv "$d/version.tmp" "$d/version"
     fi
+    # funzioni di questi script che l'app può usare (es. "store": app store Linux dopo il setup)
+    if [ ! -f "$d/linux_features" ]; then
+      echo "store" > "$d/linux_features.tmp"; chown "$($TB/stat -c %u:%g "$d")" "$d/linux_features.tmp"
+      chcon "$($TB/ls -Zd "$d" | cut -d' ' -f1)" "$d/linux_features.tmp" 2>/dev/null; mv "$d/linux_features.tmp" "$d/linux_features"
+    fi
     # "pronto per il riavvio" rimasto da prima del riavvio (all'avvio la memoria utente non era ancora pronta)
     if [ -z "${status_checked:-}" ]; then
       grep -q '^state=done' "$d/status" 2>/dev/null && ! applied && rm -f "$d/status"

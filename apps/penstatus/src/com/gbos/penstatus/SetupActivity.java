@@ -582,6 +582,12 @@ public class SetupActivity extends Activity {
             page.addView(u.text(getString(R.string.linux_title), 24, Ui.TEXT, 600), u.top(28));
             page.addView(u.text(getString(R.string.linux_desc), 17, Ui.TEXT2, 430), u.top(6));
             linuxChoices(page);
+        } else if (!LinuxApps.storeInstalled(this) && LinuxApps.systemHasStore(this)) {
+            // Linux is there but without the app store (skipped in the setup): offer it, installed when this closes
+            page.addView(u.label("Linux"), u.top(32));
+            LinearLayout row = switchRow(R.string.linux_store, R.string.linux_store_desc, prefs.getBoolean("store_later", true),
+                    on -> { prefs.edit().putBoolean("store_later", on).apply(); return true; });
+            page.addView(row, u.top(12));
         }
         helloIdx = 0;
         h.postDelayed(cycleBack, 2400);
@@ -706,7 +712,13 @@ public class SetupActivity extends Activity {
         String v = UpdateChecker.installedVersion();
         if (!v.equals("0.1.0"))   // no welcome back for this version
             getSharedPreferences("welcome", MODE_PRIVATE).edit().putString("seen", v).apply();
-        if (update) { startLinux(); finish(); return; }
+        if (update) {
+            startLinux();
+            if (prefs.getBoolean("store_later", true) && !"none".equals(LinuxApps.status(this))
+                    && !LinuxApps.storeInstalled(this) && LinuxApps.systemHasStore(this)) LinuxApps.installStore(this);
+            finish();
+            return;
+        }
         if (!test) {
             try {
                 Settings.Global.putInt(getContentResolver(), Settings.Global.DEVICE_PROVISIONED, 1);

@@ -474,6 +474,15 @@ final class Ui {
 
         void setColors(int trackColor, int barColor) { track.setColor(trackColor); bar.setColor(barColor); invalidate(); }
 
+        /** Without an exact size (e.g. wrap_content in a row) it is as big as its minimum size, never the whole parent. */
+        @Override protected void onMeasure(int w, int h) {
+            int mw = getSuggestedMinimumWidth(), mh = getSuggestedMinimumHeight();
+            if (mw == 0) mw = Math.round(48 * getResources().getDisplayMetrics().density);
+            if (mh == 0) mh = mw;
+            setMeasuredDimension(MeasureSpec.getMode(w) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(w) : mw,
+                    MeasureSpec.getMode(h) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(h) : mh);
+        }
+
         void setIndeterminate(boolean on) { indeterminate = on; invalidate(); }
 
         void setProgress(float p) {
