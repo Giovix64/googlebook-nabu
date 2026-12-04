@@ -670,6 +670,58 @@ public class TabletSettingsActivity extends Activity {
         btns.addView(open, p2);
         card.addView(btns, u.top(18));
         content.addView(card, u.top(14));
+        if (running || ls.equals("ready")) storeRow();
+    }
+
+    private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /** App store (GNOME Software with Flathub) after the setup: gbos-linux "store" (linux_cmd), state in linux_store_status. */
+    private void storeRow() {
+        boolean installed = storeInstalled();
+        String st = readOta("linux_store_status", "");
+        boolean busy = st.equals("installing") && !installed;
+        LinearLayout g = addGroup();
+        View end;
+        if (installed) end = u.chip(u.t("Installed", "Installato"), Ui.GREEN_C, Ui.ON_GREEN_C);
+        else if (busy) {
+            Ui.WavyRing r = new Ui.WavyRing(this, 4);
+            r.setIndeterminate(true);
+            r.setLayoutParams(new LinearLayout.LayoutParams(u.dp(48), u.dp(48)));
+            end = r;
+        } else end = u.button(u.t("Install", "Installa"), Ui.FILLED, 48, () -> {
+            if (LinuxApps.request(this, "linux_cmd", "store")) {
+                writeOta("linux_store_status", "installing");
+                showSection(section, false);
+            }
+        });
+        String desc = installed ? u.t("GNOME Software with Flathub: find it in your app list as Software.",
+                "GNOME Software con Flathub: lo trovi nell'elenco delle app come Software.")
+                : busy ? u.t("Installing… it takes a few minutes. You can keep using the tablet.",
+                        "Installazione in corso… ci vuole qualche minuto. Puoi continuare a usare il tablet.")
+                : st.equals("error") ? u.t("The installation didn't work: check the internet connection and try again.",
+                        "L'installazione non è riuscita: controlla la connessione e riprova.")
+                : u.t("GNOME Software with Flathub, to find and install thousands of Linux apps.",
+                        "GNOME Software con Flathub, per cercare e installare migliaia di app Linux.");
+        g.addView(u.row(u.t("Linux app store", "App store Linux"), desc, end));
+        u.regroup(g);
+        if (busy) h.postDelayed(() -> { if (section.equals("linux") && !isFinishing()) showSection(section, false); }, 4000);
+    }
+
+    private boolean storeInstalled() {
+        try {
+            File f = new File(new File(getExternalFilesDir(null), "linux/catalog"), "apps.tsv");
+            for (String line : java.nio.file.Files.readAllLines(f.toPath()))
+                if (line.startsWith("org.gnome.Software\t")) return true;
+        } catch (Exception ignored) { }
+        return false;
+    }
+
+    private void writeOta(String name, String value) {
+        try {
+            File d = new File(getExternalFilesDir(null), "ota");
+            d.mkdirs();
+            try (FileOutputStream o = new FileOutputStream(new File(d, name))) { o.write(value.getBytes("UTF-8")); }
+        } catch (Exception ignored) { }
     }
 
     // ---------------------------------------------------------------- system

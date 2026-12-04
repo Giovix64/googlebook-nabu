@@ -359,6 +359,21 @@ case "${1:-}" in
     progress 100 done
     appstate ready; log "installato"
     "$0" apps </dev/null >/dev/null 2>&1 ;;
+  store)
+    # app store dopo il setup (Settings for tablet > Linux): GNOME Software con Flathub. Stato per l'app in
+    # files/ota/linux_store_status: installing | done | error
+    [ -x $ROOT/usr/bin/bash ] || exit 1
+    st() { [ -d "$APPDIR" ] && echo "$1" > "$APPDIR/linux_store_status.tmp" && mv -f "$APPDIR/linux_store_status.tmp" "$APPDIR/linux_store_status"; }
+    st installing; log "app store: installazione"
+    for i in $(seq 120); do mkdir $R/.start-lock 2>/dev/null && break; sleep 1; done
+    trap 'rmdir $R/.start-lock 2>/dev/null' EXIT
+    do_mounts
+    if DEBIAN_FRONTEND=noninteractive inside apt-get -o DPkg::Lock::Timeout=600 install -y gnome-software \
+        gnome-software-plugin-flatpak flatpak bubblewrap packagekit polkitd >> $LOG 2>&1; then
+      setup_flathub; st done; log "app store installato"
+    else st error; log "app store non installato"; fi
+    rmdir $R/.start-lock 2>/dev/null
+    "$0" apps </dev/null >/dev/null 2>&1 ;;
   start)
     [ -x $ROOT/usr/bin/bash ] || { appstate none; exit 1; }
     # mai due start insieme (installazione e app li chiedono quasi nello stesso istante): lock con mkdir, 2 min max

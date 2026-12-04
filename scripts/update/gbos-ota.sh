@@ -258,13 +258,13 @@ while true; do
         *) [ "$dv" -ge 120 ] && [ "$dv" -le 480 ] && $CMD window density "$dv" </dev/null >/dev/null 2>&1 ;;
       esac
     fi
-    # Terminale Linux (Device helper): linux_cmd = install | start | stop | remove, eseguito da gbos-linux in background;
+    # Terminale Linux (Device helper): linux_cmd = install | start | stop | remove | store (app store), eseguito da gbos-linux in background;
     # install usa l'archivio scaricato e verificato dall'app (files/linux/debian.tar.gz, poi cancellato)
     if [ -f "$d/linux_cmd" ]; then
       lc=$(cat "$d/linux_cmd"); rm -f "$d/linux_cmd"
       case $lc in
         install) (setsid /vendor/bin/gbos-linux.sh install "${d%/ota}/linux/debian.tar.gz" </dev/null >/dev/null 2>&1 &) ;;
-        start|stop|remove|display|apps) (setsid /vendor/bin/gbos-linux.sh "$lc" </dev/null >/dev/null 2>&1 &) ;;
+        start|stop|remove|display|apps|store) (setsid /vendor/bin/gbos-linux.sh "$lc" </dev/null >/dev/null 2>&1 &) ;;
         app:*) id=${lc#app:}
            case $id in ""|*[!A-Za-z0-9._-]*) ;;
              *) (setsid /vendor/bin/gbos-linux.sh app "$id" </dev/null >/dev/null 2>&1 &) ;;
