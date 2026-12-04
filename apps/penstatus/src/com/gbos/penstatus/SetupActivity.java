@@ -91,7 +91,7 @@ public class SetupActivity extends Activity {
             return;
         }
         prefs = getSharedPreferences("setup", MODE_PRIVATE);
-        if (!test && !update) landscape();
+        if (!update) landscape();   // also in the setup preview, to try it
         if (b != null) {
             step = b.getInt("step");
             accountAdded = b.getBoolean("account");
@@ -730,9 +730,12 @@ public class SetupActivity extends Activity {
 
     /**
      * The panel is portrait (rotation 0 = portrait): on a fresh install the setup started upright. Turn the screen
-     * landscape (user_rotation 1, as the tablet is used with the keyboard cover) unless it is already landscape.
+     * landscape (user_rotation 1, as the tablet is used with the keyboard cover) unless it is already landscape, and
+     * switch auto-rotate on (lying flat, the tablet keeps the current orientation).
      */
     private void landscape() {
+        // auto-rotate on from the first boot (gbos-ssc, files/ota/autorotate), unless already chosen
+        if (!new File(new File(getExternalFilesDir(null), "ota"), "autorotate").exists()) request("autorotate", "1");
         try {
             int r = getDisplay() == null ? 0 : getDisplay().getRotation();
             if (r == android.view.Surface.ROTATION_90 || r == android.view.Surface.ROTATION_270) return;
