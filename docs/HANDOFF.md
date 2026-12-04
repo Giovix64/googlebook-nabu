@@ -448,3 +448,25 @@ riprogramma il PHY. Provato con soglia 0x300 sulla UFS 3.1 di Gio: G4 Rate-A, ne
 - I segreti in `~/.config/googlebook-nabu/` non sono nel repo: vanno conservati/spostati a parte se cambia la macchina.
 - Memorie di Claude (preferenze di Gio) in `~/.claude/projects/-home-gio-Android-googlebook-nabu/memory/`:
   le regole importanti sono comunque riportate al §0.
+
+## Stato al 4/12/2026 sera (1.0 pubblicata, 1.0.1 pronta)
+
+- **Pubblicate:** 1.0 stabile (OTA con incrementali da 0.4.37, 0.4.39NT, 0.99.9), modulo Linux
+  `linux/debian-trixie-arm64-0.5.1-20261204.tar.gz`. GitHub: codice su `main`, release v1.0.1 (note + APK, niente
+  immagini di Google: gli zip vanno su MEGA, link bit.ly/googlebookosnabufolder).
+- **Da pubblicare (Gio):** 1.0.1NT poi 1.0.1 stabile (comandi: hook `scripts/release/hooks/v1.0.1.sh`,
+  `FROM="release/googlebook-nabu-v1.0.1NT release/googlebook-nabu-v1.0 release/googlebook-nabu-v0.4.37"`).
+- **Kernel:** kernel Flathub costruito da noi (`scripts/kernel/build_flathub_kernel.sh`, `flathub_release.sh`), moduli
+  firmati con la nostra chiave; moduli fotocamera e `usb_f_uvcb` ricompilati (`build_flathub_uvcb.sh`).
+- **Fotocamera:** HAL webcam patchata (orientamento 90, `scripts/camera/patch_usb_hal.py`).
+- **Linux:** finestre separate (Xvfb senza MIT-SHM + gbos-wm + app com.gbos.linuxwindows), Flathub con bwrap via
+  gbos-nsroot, app store installabile dopo il setup (`gbos-linux store`, `files/ota/linux_features`).
+- **Device helper 2.6.2:** redesign Material 3 Expressive (`Ui.java`), scorciatoie penna (`PenButtons.java`: la penna
+  manda Pagina giù/su via Bluetooth "Xiaomi Smart Pen Keyboard"), Cerchia e cerca via ContextualSearchManager
+  (permesso privilegiato: funziona solo se lo chiede anche l'APK di sistema), trailer muto (`Trailer.java`,
+  `/system_ext/media/gbos-trailer.mp4`, generato da `scripts/trailer/render.py`).
+- **Batteria:** risvegli ridotti (gbos-ota senza fork, kmsglog, torch, wifi-btm, gbos-quiet.rc), percentuale reale
+  (`vendor.cros_ec.display_soc.*`). Light standby ancora attivo: da provare senza.
+- **Release tenute sul PC:** 0.4.37, 0.4.39NT, 1.0, 1.0.1, 1.0.1NT (basi degli incrementali). Il resto si rigenera.
+- **Aperti:** crepitio altoparlanti ad alto volume, Bluetooth raramente bloccato all'avvio, cuffie/audio BT non
+  provati, Light standby, Cerchia e cerca da verificare sulla ROM.
