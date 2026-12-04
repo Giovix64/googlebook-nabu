@@ -7,7 +7,7 @@ set -euo pipefail
 D=$1
 H=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$H/../../.." && pwd)
-export GBOS_VER=1.0.1
+export GBOS_VER=${GBOS_VER:-1.0.1}   # 1.0.1NT per il canale Non testato
 bash "$H/version.sh" "$@"
 case $2 in
   vendor)
