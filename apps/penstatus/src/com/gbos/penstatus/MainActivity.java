@@ -285,7 +285,11 @@ public class MainActivity extends Activity {
                     + "version; the first start takes a little longer.");
             set(primary, "Restart now", this::askRestart);
         } else if (ota.equals("error")) {
-            if (s.getBoolean("last_inc", false) && useInc(s))      // next attempt of this version: full package
+            // next attempt of this version: full package, but only when the incremental itself could not be
+            // installed (e.g. a modified partition). A dropped connection is retried as incremental: before,
+            // a network error made the next attempt download the full 2.9 GB.
+            if (s.getBoolean("last_inc", false) && useInc(s)
+                    && st.getProperty("error", "").startsWith("The installation failed"))
                 s.edit().putString("inc_failed_for", s.getString("latest", "")).apply();
             heroState(false, Ui.BURST, Ui.CORAL, R.drawable.ic_x_warn, Ui.CORAL_C);
             heroTitle.setText("Something went wrong");

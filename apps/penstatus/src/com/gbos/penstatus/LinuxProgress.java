@@ -37,6 +37,7 @@ final class LinuxProgress {
             case "base": res = R.string.linux_phase_base; break;
             case "extra": res = R.string.linux_phase_extra; break;
             case "done": res = R.string.linux_term_starting; break;
+            case "remove": res = R.string.linux_term_removing; break;
             default: res = R.string.linux_phase_extract;
         }
         // il download pesa il primo 10%: l'installazione scala sul resto

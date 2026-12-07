@@ -1,0 +1,89 @@
+--- /tmp/claude-1000/s/567755346708/scratchpad/qcom_smbx.c.orig	2026-12-06 12:41:57.567705943 +0100
++++ work/src/ack/drivers/power/supply/qcom_smbx.c	2026-12-06 12:41:57.594288542 +0100
+@@ -255,6 +255,7 @@
+ 	struct iio_channel *usb_in_v_chan;
+ 
+ 	struct power_supply *chg_psy;
++	struct notifier_block psy_nb;	/* nabu: cambi del contratto USB-C (tcpm) */
+ };
+ 
+ struct smb_match_data {
+@@ -440,6 +441,44 @@
+ 			    val_raw);
+ }
+ 
++#define NABU_TCPM_PSY		"tcpm-source-psy-c440000.spmi:pmic@2:typec@1500"
++#define NABU_TYPEC_MAX_UA	3000000
++
++/* Corrente che la sorgente USB-C dichiara (Rp 1,5/3 A o contratto PD), 0 se non c'è o non è nota. */
++static unsigned int smb_typec_source_current(struct smb_chip *chip)
++{
++	struct power_supply *psy = power_supply_get_by_name(NABU_TCPM_PSY);
++	union power_supply_propval v;
++	unsigned int ua = 0;
++
++	if (!psy)
++		return 0;
++	if (!power_supply_get_property(psy, POWER_SUPPLY_PROP_ONLINE, &v) && v.intval &&
++	    !power_supply_get_property(psy, POWER_SUPPLY_PROP_CURRENT_MAX, &v) && v.intval > 0)
++		ua = min_t(unsigned int, v.intval, NABU_TYPEC_MAX_UA);
++	power_supply_put(psy);
++	if (ua)
++		dev_dbg(chip->dev, "USB-C source current %u uA\n", ua);
++	return ua;
++}
++
++/* Il contratto USB-C arriva dopo il rilevamento BC1.2 e può cambiare: si ricalcola il limite. */
++static int smb_psy_notifier(struct notifier_block *nb, unsigned long event, void *data)
++{
++	struct smb_chip *chip = container_of(nb, struct smb_chip, psy_nb);
++	struct power_supply *psy = data;
++
++	if (event == PSY_EVENT_PROP_CHANGED && psy && psy->desc && psy->desc->name &&
++	    !strcmp(psy->desc->name, NABU_TCPM_PSY))
++		schedule_delayed_work(&chip->status_change_work, msecs_to_jiffies(500));
++	return NOTIFY_OK;
++}
++
++static void smb_psy_notifier_unreg(void *data)
++{
++	power_supply_unreg_notifier(data);
++}
++
+ static void smb_status_change_work(struct work_struct *work)
+ {
+ 	unsigned int charger_type, current_ua;
+@@ -488,6 +527,19 @@
+ 		break;
+ 	}
+ 
++	/*
++	 * nabu: la porta è solo USB-C. I caricatori USB-C PD risultano spesso SDP al rilevamento BC1.2, e il limite
++	 * restava 1,5 A anche quando la sorgente dichiara 3 A (Rp o contratto PD, letto da tcpm): sotto carico la
++	 * batteria scendeva fino a spegnersi in carica. Si segue la corrente dichiarata dalla sorgente, al massimo
++	 * 3 A; l'AICL resta attivo e abbassa il limite se la tensione cede.
++	 */
++	{
++		unsigned int typec_ua = smb_typec_source_current(chip);
++
++		if (typec_ua > current_ua)
++			current_ua = typec_ua;
++	}
++
+ 	smb_set_current_limit(chip, current_ua);
+ 	power_supply_changed(chip->chg_psy);
+ }
+@@ -1109,6 +1161,13 @@
+ 				     "Couldn't write fast AICL rerun time");
+ 
+ 	/* Initialise charger state */
++	chip->psy_nb.notifier_call = smb_psy_notifier;
++	rc = power_supply_reg_notifier(&chip->psy_nb);
++	if (!rc)
++		rc = devm_add_action_or_reset(chip->dev, smb_psy_notifier_unreg, &chip->psy_nb);
++	if (rc)
++		dev_warn(chip->dev, "no USB-C current tracking: %d\n", rc);
++
+ 	schedule_delayed_work(&chip->status_change_work, 0);
+ 
+ 	return 0;

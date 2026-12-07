@@ -1,0 +1,201 @@
+--- /tmp/claude-1000/s/843538685241/scratchpad/qcom_smbx.c.orig	2026-12-06 19:10:31.337156661 +0100
++++ work/kernel-flathub/drivers/power/supply/qcom_smbx.c	2026-12-06 20:08:38.332766050 +0100
+@@ -255,6 +255,10 @@
+ 	struct iio_channel *usb_in_v_chan;
+ 
+ 	struct power_supply *chg_psy;
++	struct notifier_block psy_nb;	/* gbos-nabu: contratto USB-C (tcpm) */
++	bool hv_boost;			/* gbos-nabu: limiti alzati per contratto PD >= 9 V */
++	bool hv_hot;			/* gbos-nabu: boost sospeso per temperatura */
++	bool hv_very_hot;		/* gbos-nabu: oltre 50 °C, FCC ridotta a 1 A */
+ };
+ 
+ struct smb_match_data {
+@@ -440,18 +444,132 @@
+ 			    val_raw);
+ }
+ 
++/*
++ * gbos-nabu: carica PD a 9 V. Il caricatore negozia 9 V (tcpm sceglie il PDO più potente entro 9 V), ma ICL
++ * 1,5 A e FCC 1,95 A fissi limitavano la carica come a 5 V. Con contratto PD >= 8,5 V: ICL 2 A (circa 18 W, come il
++ * porting Windows) e FCC 3 A (0,35C sulla batteria da 8720 mAh). Solo con batteria fra 10 e 45 °C come Xiaomi (si torna sotto
++ * 42 °C); oltre 50 °C FCC 1 A (fino a 47 °C). Controllo ogni 30 s. Fuori da queste condizioni restano i valori di sempre. L'AICL resta attivo.
++ */
++#define NABU_TCPM_PSY		"tcpm-source-psy-c440000.spmi:pmic@2:typec@1500"
++#define NABU_BATT_PSY		"qcom-battery"
++#define NABU_HV_MIN_UV		8500000
++#define NABU_HV_ICL_UA		2000000
++#define NABU_HV_FCC_UA		3000000
++#define NABU_BASE_FCC_UA	1950000
++#define NABU_HV_TEMP_MIN	100	/* decimi di °C */
++#define NABU_HV_TEMP_MAX	450	/* come Xiaomi (JEITA_WARM_THR) e lo standard JEITA */
++#define NABU_HV_TEMP_RESUME	420
++#define NABU_HOT_TEMP		500	/* oltre: FCC 1 A (sotto 47 °C si torna a 1,95 A) */
++#define NABU_HOT_RESUME		470
++#define NABU_HOT_FCC_UA		1000000
++#define NABU_HV_RECHECK_MS	30000
++
++static int nabu_psy_int(const char *name, enum power_supply_property prop, int *val)
++{
++	struct power_supply *psy = power_supply_get_by_name(name);
++	union power_supply_propval v;
++	int rc;
++
++	if (!psy)
++		return -ENODEV;
++	rc = power_supply_get_property(psy, prop, &v);
++	power_supply_put(psy);
++	if (!rc)
++		*val = v.intval;
++	return rc;
++}
++
++/* Tensione del contratto USB-C in uV (0 se non c'è) */
++static int nabu_contract_uv(void)
++{
++	int online = 0, uv = 0;
++
++	if (nabu_psy_int(NABU_TCPM_PSY, POWER_SUPPLY_PROP_ONLINE, &online) || !online ||
++	    nabu_psy_int(NABU_TCPM_PSY, POWER_SUPPLY_PROP_VOLTAGE_NOW, &uv))
++		return 0;
++	return uv;
++}
++
++/*
++ * Tensione ammessa in ingresso secondo il contratto PD, come smblib_set_usb_pd_allowed_voltage() di Xiaomi: senza
++ * FORCE_9V il PM8150B con un contratto a 9 V segnala USBIN_OV e mette la carica in pausa (visto il 6/12:
++ * USB_INT_RT_STS 0x18, stato PAUSE). Con 5 V o senza contratto: nessuna forzatura (comportamento di sempre).
++ */
++#define USBIN_ADAPTER_ALLOW_OVERRIDE	0x344
++#define NABU_FORCE_9V			BIT(1)
++static void nabu_set_allowance(struct smb_chip *chip, int uv)
++{
++	u8 val = (uv >= NABU_HV_MIN_UV && uv <= 9500000) ? NABU_FORCE_9V : 0;
++	unsigned int old = 0;
++
++	regmap_read(chip->regmap, chip->base + USBIN_ADAPTER_ALLOW_OVERRIDE, &old);
++	if (old != val) {
++		regmap_write(chip->regmap, chip->base + USBIN_ADAPTER_ALLOW_OVERRIDE, val);
++		dev_info(chip->dev, "gbos: USBIN allowance override 0x%02x (contract %d mV)\n", val, uv / 1000);
++	}
++}
++
++/* true se il contratto USB-C è PD a >= 8,5 V e la temperatura della batteria lo permette */
++static bool nabu_hv_allowed(struct smb_chip *chip, int uv)
++{
++	int temp;
++
++	if (uv < NABU_HV_MIN_UV)
++		return false;
++	if (nabu_psy_int(NABU_BATT_PSY, POWER_SUPPLY_PROP_TEMP, &temp))
++		return false;	/* temperatura ignota: niente boost */
++	if (temp >= NABU_HOT_TEMP)
++		chip->hv_very_hot = true;
++	else if (temp < NABU_HOT_RESUME)
++		chip->hv_very_hot = false;
++	if (temp >= NABU_HV_TEMP_MAX || temp < NABU_HV_TEMP_MIN)
++		chip->hv_hot = true;
++	else if (temp < NABU_HV_TEMP_RESUME)
++		chip->hv_hot = false;
++	return !chip->hv_hot;
++}
++
++static void nabu_set_fcc(struct smb_chip *chip, unsigned int ua)
++{
++	regmap_write(chip->regmap, chip->base + FAST_CHARGE_CURRENT_CFG, ua / SMB_CURRENT_STEP(chip));
++}
++
++static int nabu_psy_notifier(struct notifier_block *nb, unsigned long event, void *data)
++{
++	struct smb_chip *chip = container_of(nb, struct smb_chip, psy_nb);
++	struct power_supply *psy = data;
++
++	if (event == PSY_EVENT_PROP_CHANGED && psy && psy->desc && psy->desc->name &&
++	    !strcmp(psy->desc->name, NABU_TCPM_PSY))
++		mod_delayed_work(system_wq, &chip->status_change_work, msecs_to_jiffies(500));
++	return NOTIFY_OK;
++}
++
++static void nabu_psy_notifier_unreg(void *data)
++{
++	power_supply_unreg_notifier(data);
++}
++
+ static void smb_status_change_work(struct work_struct *work)
+ {
+ 	unsigned int charger_type, current_ua;
+-	int usb_online = 0;
++	int usb_online = 0, contract_uv;
+ 	int count, rc;
+ 	struct smb_chip *chip;
+ 
+ 	chip = container_of(work, struct smb_chip, status_change_work.work);
+ 
+ 	smb_get_prop_usb_online(chip, &usb_online);
+-	if (!usb_online)
++	if (!usb_online) {
++		nabu_set_allowance(chip, 0);
++		chip->hv_very_hot = false;
++		if (chip->hv_boost) {
++			nabu_set_fcc(chip, NABU_BASE_FCC_UA);
++			chip->hv_boost = false;
++			dev_info(chip->dev, "gbos: 9 V charging off (unplugged)\n");
++		}
+ 		return;
++	}
+ 
+ 	for (count = 0; count < 3; count++) {
+ 		dev_dbg(chip->dev, "get charger type retry %d\n", count);
+@@ -488,8 +606,29 @@
+ 		break;
+ 	}
+ 
++	contract_uv = nabu_contract_uv();
++	nabu_set_allowance(chip, contract_uv);
++	if (nabu_hv_allowed(chip, contract_uv)) {
++		current_ua = max(current_ua, (unsigned int)NABU_HV_ICL_UA);
++		nabu_set_fcc(chip, NABU_HV_FCC_UA);
++		if (!chip->hv_boost)
++			dev_info(chip->dev, "gbos: 9 V charging on (ICL %u uA, FCC %u uA)\n",
++				 current_ua, NABU_HV_FCC_UA);
++		chip->hv_boost = true;
++	} else {
++		current_ua = min(current_ua, (unsigned int)SDP_CURRENT_UA);
++		nabu_set_fcc(chip, chip->hv_very_hot ? NABU_HOT_FCC_UA : NABU_BASE_FCC_UA);
++		if (chip->hv_boost)
++			dev_info(chip->dev, "gbos: 9 V charging off%s\n", chip->hv_hot ? " (temperature)" : "");
++		chip->hv_boost = false;
++	}
++
+ 	smb_set_current_limit(chip, current_ua);
+ 	power_supply_changed(chip->chg_psy);
++
++	/* ricontrollo periodico di temperatura e contratto finché c'è un contratto a 9 V */
++	if (chip->hv_boost || chip->hv_hot || contract_uv >= NABU_HV_MIN_UV)
++		schedule_delayed_work(&chip->status_change_work, msecs_to_jiffies(NABU_HV_RECHECK_MS));
+ }
+ 
+ static int smb_get_iio_chan(struct smb_chip *chip, struct iio_channel *chan,
+@@ -684,7 +823,7 @@
+ 
+ 	power_supply_changed(chip->chg_psy);
+ 
+-	schedule_delayed_work(&chip->status_change_work,
++	mod_delayed_work(system_wq, &chip->status_change_work,
+ 			      msecs_to_jiffies(1500));
+ 
+ 	return IRQ_HANDLED;
+@@ -1108,6 +1247,13 @@
+ 		return dev_err_probe(chip->dev, rc,
+ 				     "Couldn't write fast AICL rerun time");
+ 
++	chip->psy_nb.notifier_call = nabu_psy_notifier;
++	rc = power_supply_reg_notifier(&chip->psy_nb);
++	if (!rc)
++		rc = devm_add_action_or_reset(chip->dev, nabu_psy_notifier_unreg, &chip->psy_nb);
++	if (rc)
++		dev_warn(chip->dev, "gbos: no USB-C contract tracking: %d\n", rc);
++
+ 	/* Initialise charger state */
+ 	schedule_delayed_work(&chip->status_change_work, 0);
+ 

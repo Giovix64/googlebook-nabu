@@ -89,4 +89,5 @@
     <string name="linux_term_error_desc">Controlla la connessione a Internet e riprova.</string>
     <string name="linux_term_retry">Riprova</string>
     <string name="pen_action_failed">Questa scorciatoia ora non è disponibile</string>
+    <string name="linux_term_removing">Rimozione di Linux</string>
 </resources>

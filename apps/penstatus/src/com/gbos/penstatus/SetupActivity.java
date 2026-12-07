@@ -643,6 +643,9 @@ public class SetupActivity extends Activity {
         String seen = p.getString("seen", null);
         if (installed.equals(seen)) return;
         if (installed.equals("0.1.0")) return;   // version not known yet
+        // once per version: marked as seen when it opens. Before, only finishing the screen saved it, so closing it
+        // (Home, Back, recents) brought it back at every restart.
+        p.edit().putString("seen", installed).apply();
         c.startActivity(new Intent().setClassName(c, "com.gbos.penstatus.WelcomeBack")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("from", seen == null ? "" : seen));
     }

@@ -1,0 +1,430 @@
+--- a/drivers/power/supply/qcom_fg.c	2026-12-06 20:43:48.784606001 +0100
++++ b/drivers/power/supply/qcom_fg.c	2026-12-06 20:44:52.957256084 +0100
+@@ -1,7 +1,10 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ /* Copyright (c) 2020, The Linux Foundation. All rights reserved. */
+ 
++#include <linux/delay.h>
+ #include <linux/device.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
+ #include <linux/interrupt.h>
+ #include <linux/kernel.h>
+ #include <linux/math64.h>
+@@ -15,6 +18,8 @@
+ #include <linux/types.h>
+ #include <linux/workqueue.h>
+ 
++#include "qcom_fg_nabu_profile.h"
++
+ /* SOC */
+ #define BATT_MONOTONIC_SOC		0x009
+ 
+@@ -101,6 +106,9 @@
+ 	spinlock_t sram_request_lock;
+ 	spinlock_t sram_rw_lock;
+ 	int sram_requests;
++
++	struct delayed_work profile_work;
++	bool profile_work_init;
+ };
+ 
+ /************************
+@@ -474,6 +482,320 @@
+ }
+ 
+ /*************************
++ * GEN4 (PM8150B) SRAM ACCESS AND BATTERY PROFILE
++ * ***********************/
++
++/*
++ * Gen4 SRAM is reached through the FG_DMA windows after a grant from the
++ * memory arbiter, the same sequence as Qualcomm fg-memif.c. Addresses are
++ * SRAM words (2 bytes each); register offsets below are relative to the
++ * FG base (0x4000).
++ */
++#define GEN4_MEMIF_INT_RT_STS		0x310
++#define GEN4_MEM_GNT_BIT		BIT(3)
++#define GEN4_MEMIF_ARB_CFG		0x340
++#define GEN4_MEM_ARB_REQ_BIT		BIT(0)
++#define GEN4_MEMIF_INTF_CFG		0x350
++#define GEN4_MEM_ACCESS_REQ_BIT		BIT(7)
++#define GEN4_IACS_SLCT_BIT		BIT(5)
++#define GEN4_MEMIF_DMA_STS		0x370
++#define GEN4_MEMIF_DMA_CTL		0x371
++
++#define GEN4_BATT_SOC_INT_RT_STS	0x010
++#define GEN4_SOC_READY_BIT		BIT(1)
++#define GEN4_BATT_SOC_RESTART		0x048
++#define GEN4_RESTART_GO_BIT		BIT(0)
++
++#define GEN4_SYS_CONFIG_WORD		60
++#define GEN4_PROFILE_LOAD_WORD		65
++#define GEN4_PROFILE_LEN		416
++#define GEN4_PROFILE_COMP_LEN		24
++#define GEN4_NOM_CAP_WORD		271
++#define GEN4_ACT_BATT_CAP_WORD		287
++#define GEN4_PROFILE_INTEGRITY_WORD	299
++#define GEN4_FIRST_LOG_CURRENT_WORD	471
++
++#define GEN4_PROFILE_LOAD_BIT		BIT(0)
++#define GEN4_BOOTLOADER_LOAD_BIT	BIT(1)
++#define GEN4_BOOTLOADER_RESTART_BIT	BIT(2)
++#define GEN4_HLOS_RESTART_BIT		BIT(3)
++#define GEN4_FIRST_PROFILE_LOAD_BIT	BIT(4)
++
++static const struct {
++	u16 start, end, base;
++} gen4_dma_map[] = {
++	{   0,  63, 0x420 }, {  64, 169, 0x520 }, { 170, 274, 0x620 },
++	{ 275, 299, 0x720 }, { 300, 405, 0x820 }, { 406, 486, 0x920 },
++};
++
++static DEFINE_MUTEX(gen4_sram_lock);
++
++static bool gbos_fg_profile = true;
++module_param(gbos_fg_profile, bool, 0444);
++MODULE_PARM_DESC(gbos_fg_profile, "Load the nabu battery profile into the fuel gauge");
++
++static int qcom_fg_gen4_dma_release(struct qcom_fg_chip *chip)
++{
++	int ret;
++
++	ret = qcom_fg_masked_write(chip, GEN4_MEMIF_INTF_CFG,
++			GEN4_MEM_ACCESS_REQ_BIT | GEN4_IACS_SLCT_BIT, 0);
++	ret |= qcom_fg_masked_write(chip, GEN4_MEMIF_ARB_CFG,
++			GEN4_MEM_ARB_REQ_BIT, 0);
++	return ret;
++}
++
++static int qcom_fg_gen4_dma_request(struct qcom_fg_chip *chip)
++{
++	u8 sts = 0;
++	int ret, i;
++
++	/* Clear a stale DMA error log, as fg_clear_dma_errors_if_any() */
++	ret = qcom_fg_read(chip, &sts, GEN4_MEMIF_DMA_STS, 1);
++	if (ret)
++		return ret;
++	ret = qcom_fg_masked_write(chip, GEN4_MEMIF_DMA_CTL, BIT(0),
++			(sts & (BIT(1) | BIT(2))) ? BIT(0) : 0);
++	if (ret)
++		return ret;
++
++	ret = qcom_fg_masked_write(chip, GEN4_MEMIF_ARB_CFG,
++			GEN4_MEM_ARB_REQ_BIT, GEN4_MEM_ARB_REQ_BIT);
++	if (ret)
++		return ret;
++	ret = qcom_fg_masked_write(chip, GEN4_MEMIF_INTF_CFG,
++			GEN4_MEM_ACCESS_REQ_BIT | GEN4_IACS_SLCT_BIT,
++			GEN4_MEM_ACCESS_REQ_BIT);
++	if (ret)
++		goto release;
++
++	usleep_range(40, 50);
++	for (i = 0; i < 100; i++) {
++		ret = qcom_fg_read(chip, &sts, GEN4_MEMIF_INT_RT_STS, 1);
++		if (ret)
++			goto release;
++		if (sts & GEN4_MEM_GNT_BIT)
++			return 0;
++		usleep_range(10000, 10100);
++	}
++	ret = -ETIMEDOUT;
++release:
++	qcom_fg_gen4_dma_release(chip);
++	return ret;
++}
++
++/* Read or write @len bytes starting at SRAM @word (offset 0) */
++static int qcom_fg_gen4_sram_rw(struct qcom_fg_chip *chip, u16 word,
++		u8 *buf, int len, bool write)
++{
++	int ret, ret2, i, n;
++
++	mutex_lock(&gen4_sram_lock);
++	ret = qcom_fg_gen4_dma_request(chip);
++	if (ret) {
++		dev_err(chip->dev, "gen4 SRAM grant failed: %d\n", ret);
++		goto out;
++	}
++
++	while (len > 0) {
++		for (i = 0; i < ARRAY_SIZE(gen4_dma_map); i++)
++			if (word >= gen4_dma_map[i].start &&
++			    word <= gen4_dma_map[i].end)
++				break;
++		if (i == ARRAY_SIZE(gen4_dma_map)) {
++			ret = -ENXIO;
++			break;
++		}
++		n = min_t(int, len, (gen4_dma_map[i].end - word + 1) * 2);
++		if (write)
++			ret = qcom_fg_write(chip, buf, gen4_dma_map[i].base +
++					(word - gen4_dma_map[i].start) * 2, n);
++		else
++			ret = qcom_fg_read(chip, buf, gen4_dma_map[i].base +
++					(word - gen4_dma_map[i].start) * 2, n);
++		if (ret)
++			break;
++		buf += n;
++		len -= n;
++		word += n / 2;
++	}
++
++	ret2 = qcom_fg_gen4_dma_release(chip);
++	if (!ret)
++		ret = ret2;
++out:
++	mutex_unlock(&gen4_sram_lock);
++	return ret;
++}
++
++static bool qcom_fg_gen4_profile_needed(struct qcom_fg_chip *chip,
++		const u8 *profile)
++{
++	static const u8 whitelist[] = {
++		GEN4_HLOS_RESTART_BIT,
++		GEN4_BOOTLOADER_LOAD_BIT,
++		GEN4_BOOTLOADER_LOAD_BIT | GEN4_BOOTLOADER_RESTART_BIT,
++		GEN4_BOOTLOADER_RESTART_BIT | GEN4_HLOS_RESTART_BIT,
++		GEN4_BOOTLOADER_LOAD_BIT | GEN4_FIRST_PROFILE_LOAD_BIT,
++		GEN4_BOOTLOADER_LOAD_BIT | GEN4_BOOTLOADER_RESTART_BIT |
++			GEN4_FIRST_PROFILE_LOAD_BIT,
++		GEN4_HLOS_RESTART_BIT | GEN4_BOOTLOADER_RESTART_BIT |
++			GEN4_FIRST_PROFILE_LOAD_BIT,
++	};
++	u8 buf[GEN4_PROFILE_COMP_LEN], val[2], rest;
++	int i;
++
++	if (qcom_fg_gen4_sram_rw(chip, GEN4_PROFILE_INTEGRITY_WORD, val, 2,
++				false))
++		return false;	/* cannot tell: leave the FG alone */
++
++	if (!(val[0] & GEN4_PROFILE_LOAD_BIT)) {
++		dev_info(chip->dev, "gbos: no battery profile in FG (integrity 0x%02x)\n",
++			 val[0]);
++		return true;
++	}
++
++	rest = val[0] & ~GEN4_PROFILE_LOAD_BIT;
++	for (i = 0; i < ARRAY_SIZE(whitelist); i++)
++		if (rest == whitelist[i])
++			break;
++	if (i == ARRAY_SIZE(whitelist)) {
++		dev_info(chip->dev, "gbos: bad FG profile integrity 0x%02x\n",
++			 val[0]);
++		return true;
++	}
++
++	if (qcom_fg_gen4_sram_rw(chip, GEN4_PROFILE_LOAD_WORD, buf,
++				sizeof(buf), false))
++		return false;
++
++	if (memcmp(buf, profile, sizeof(buf))) {
++		dev_info(chip->dev, "gbos: FG has a different battery profile\n");
++		return true;
++	}
++
++	return false;
++}
++
++static int qcom_fg_gen4_restart(struct qcom_fg_chip *chip)
++{
++	u8 sts = 0;
++	int ret, i;
++
++	ret = qcom_fg_masked_write(chip, GEN4_BATT_SOC_RESTART,
++			GEN4_RESTART_GO_BIT, GEN4_RESTART_GO_BIT);
++	if (ret)
++		return ret;
++
++	/*
++	 * Qualcomm waits up to 1 s for the soc-ready interrupt; poll the
++	 * real-time status instead, after the FG had time to drop it.
++	 */
++	msleep(100);
++	for (i = 0; i < 40; i++) {
++		if (!qcom_fg_read(chip, &sts, GEN4_BATT_SOC_INT_RT_STS, 1) &&
++		    (sts & GEN4_SOC_READY_BIT))
++			break;
++		msleep(50);
++	}
++	if (!(sts & GEN4_SOC_READY_BIT))
++		dev_warn(chip->dev, "gbos: FG soc-ready not seen after restart\n");
++
++	return qcom_fg_masked_write(chip, GEN4_BATT_SOC_RESTART,
++			GEN4_RESTART_GO_BIT, 0);
++}
++
++static int qcom_fg_gen4_load_profile(struct qcom_fg_chip *chip,
++		const u8 *profile)
++{
++	u8 buf[GEN4_PROFILE_LEN], val[2];
++	int ret, ret2;
++
++	memcpy(buf, profile, GEN4_PROFILE_LEN);
++
++	ret = qcom_fg_masked_write(chip, GEN4_BATT_SOC_RESTART,
++			GEN4_RESTART_GO_BIT, 0);
++	if (ret)
++		return ret;
++
++	ret = qcom_fg_gen4_sram_rw(chip, GEN4_PROFILE_LOAD_WORD, buf,
++			GEN4_PROFILE_LEN, true);
++	if (ret)
++		return ret;
++
++	/* Side loading of voltage and current during the restart */
++	ret = qcom_fg_gen4_sram_rw(chip, GEN4_SYS_CONFIG_WORD, val, 2, false);
++	if (ret)
++		return ret;
++	val[0] |= BIT(0);
++	ret = qcom_fg_gen4_sram_rw(chip, GEN4_SYS_CONFIG_WORD, val, 2, true);
++	if (ret)
++		return ret;
++
++	val[0] = val[1] = 0;
++	ret = qcom_fg_gen4_sram_rw(chip, GEN4_FIRST_LOG_CURRENT_WORD, val, 2,
++			true);
++	if (ret)
++		goto clear_side;
++
++	ret = qcom_fg_gen4_sram_rw(chip, GEN4_PROFILE_INTEGRITY_WORD, val, 2,
++			false);
++	if (ret)
++		goto clear_side;
++	val[0] = GEN4_HLOS_RESTART_BIT | GEN4_PROFILE_LOAD_BIT;
++	ret = qcom_fg_gen4_sram_rw(chip, GEN4_PROFILE_INTEGRITY_WORD, val, 2,
++			true);
++	if (ret)
++		goto clear_side;
++
++	ret = qcom_fg_gen4_restart(chip);
++
++clear_side:
++	ret2 = qcom_fg_gen4_sram_rw(chip, GEN4_SYS_CONFIG_WORD, val, 2, false);
++	if (!ret2) {
++		val[0] &= ~BIT(0);
++		ret2 = qcom_fg_gen4_sram_rw(chip, GEN4_SYS_CONFIG_WORD, val, 2,
++				true);
++	}
++	if (ret2)
++		dev_err(chip->dev, "gbos: failed to clear FG side loading: %d\n",
++			ret2);
++	if (ret)
++		return ret;
++
++	/* Actual capacity starts from the profile's nominal capacity */
++	ret = qcom_fg_gen4_sram_rw(chip, GEN4_NOM_CAP_WORD, val, 2, false);
++	if (ret)
++		return ret;
++	return qcom_fg_gen4_sram_rw(chip, GEN4_ACT_BATT_CAP_WORD, val, 2, true);
++}
++
++static void qcom_fg_gen4_profile_worker(struct work_struct *work)
++{
++	struct qcom_fg_chip *chip = container_of(work, struct qcom_fg_chip,
++						 profile_work.work);
++	const u8 *profile = qcom_fg_nabu_profile;
++	u8 cap[2];
++	int ret;
++
++	if (qcom_fg_gen4_profile_needed(chip, profile)) {
++		dev_info(chip->dev, "gbos: loading nabu battery profile\n");
++		ret = qcom_fg_gen4_load_profile(chip, profile);
++		if (ret)
++			dev_err(chip->dev, "gbos: battery profile load failed: %d\n",
++				ret);
++		else
++			dev_info(chip->dev, "gbos: battery profile loaded\n");
++		if (chip->batt_psy)
++			power_supply_changed(chip->batt_psy);
++	}
++
++	if (!qcom_fg_gen4_sram_rw(chip, GEN4_ACT_BATT_CAP_WORD, cap, 2, false))
++		dev_info(chip->dev, "gbos: FG capacity %u mAh\n",
++			 cap[0] | cap[1] << 8);
++}
++
++/*************************
+  * BATTERY STATUS
+  * ***********************/
+ 
+@@ -1287,6 +1609,15 @@
+ 		}
+ 	}
+ 
++	/* Xiaomi Pad 5: the FG runs on its OTP default profile otherwise */
++	if (chip->ops == &ops_fg_gen4 && gbos_fg_profile &&
++	    of_machine_is_compatible("xiaomi,nabu")) {
++		INIT_DELAYED_WORK(&chip->profile_work,
++				  qcom_fg_gen4_profile_worker);
++		chip->profile_work_init = true;
++		schedule_delayed_work(&chip->profile_work, 0);
++	}
++
+ 	/* Get soc-delta IRQ */
+ 	irq = of_irq_get_byname(pdev->dev.of_node, "soc-delta");
+ 	if (irq < 0) {
+@@ -1332,6 +1663,9 @@
+ {
+ 	struct qcom_fg_chip *chip = platform_get_drvdata(pdev);
+ 
++	if (chip->profile_work_init)
++		cancel_delayed_work_sync(&chip->profile_work);
++
+ 	power_supply_put_battery_info(chip->batt_psy, chip->batt_info);
+ 
+ 	if(chip->sram_wq)
+--- /dev/null	2026-12-05 07:28:15.301216555 +0100
++++ b/drivers/power/supply/qcom_fg_nabu_profile.h	2026-12-06 20:43:48.811816239 +0100
+@@ -0,0 +1,48 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Battery profile for the Xiaomi Pad 5 (nabu), Sunwoda 8720 mAh cell.
++ * Source: Xiaomi kernel DT fg-gen4-batterydata-nabu-sunwoda-8720mah.dtsi,
++ * qcom,fg-profile-data (profile-revision 24, checksum 0xBEEA, batt-id 10 kOhm).
++ */
++#ifndef __QCOM_FG_NABU_PROFILE_H
++#define __QCOM_FG_NABU_PROFILE_H
++
++static const u8 qcom_fg_nabu_profile[416] = {
++	0x09, 0x00, 0x9b, 0xdb, 0x1b, 0xd5, 0x75, 0xda, 0x68, 0xd5, 0x00, 0x00,
++	0x99, 0xb5, 0x42, 0x83, 0xfa, 0x87, 0x1e, 0x93, 0x02, 0x8d, 0xea, 0x87,
++	0x18, 0x00, 0x33, 0xfc, 0xe8, 0x12, 0xc5, 0x04, 0x50, 0x02, 0xce, 0x07,
++	0x32, 0x00, 0x11, 0xea, 0xbb, 0xe4, 0x48, 0xe3, 0x5e, 0x0b, 0xb5, 0xe2,
++	0x1d, 0xac, 0x12, 0x22, 0xc9, 0xfa, 0x3a, 0xcc, 0x60, 0x00, 0x40, 0x00,
++	0x3f, 0x00, 0x38, 0x00, 0x2c, 0x00, 0x2d, 0x00, 0x3a, 0x00, 0x46, 0x00,
++	0x41, 0x00, 0x46, 0x00, 0x3e, 0x00, 0x60, 0x00, 0x44, 0x00, 0x3b, 0x00,
++	0x4b, 0x00, 0x47, 0x00, 0x3d, 0x00, 0x8c, 0x00, 0x59, 0x64, 0x4b, 0x00,
++	0x49, 0x00, 0x4c, 0x08, 0x60, 0x00, 0x4c, 0x00, 0x4f, 0x00, 0x6f, 0x10,
++	0x5e, 0x10, 0x57, 0x00, 0xa3, 0x28, 0x6b, 0x48, 0x5b, 0x60, 0x54, 0x0c,
++	0x58, 0x00, 0xd8, 0x08, 0x06, 0x20, 0xb1, 0x14, 0x6f, 0x0b, 0x51, 0xfd,
++	0x4b, 0x1c, 0xae, 0x03, 0x5b, 0x05, 0xf7, 0x2a, 0xb6, 0x17, 0x51, 0x42,
++	0x2a, 0x5d, 0x68, 0x02, 0x66, 0x12, 0x54, 0x23, 0xad, 0x0c, 0xde, 0x12,
++	0x9d, 0x0d, 0xf3, 0x1c, 0x21, 0xfb, 0x58, 0xfd, 0x50, 0x03, 0xfe, 0x16,
++	0x09, 0x2a, 0x76, 0x44, 0x18, 0x5a, 0x95, 0x11, 0x9e, 0x24, 0x29, 0xdc,
++	0x21, 0xc3, 0x72, 0xc5, 0xf3, 0x1c, 0x97, 0xaa, 0xfb, 0x04, 0x2d, 0xb2,
++	0x0a, 0x17, 0x12, 0x82, 0x4a, 0x84, 0x43, 0x8a, 0xa4, 0x90, 0x09, 0x80,
++	0x48, 0x03, 0x13, 0x05, 0x87, 0x02, 0xd7, 0x05, 0x00, 0x00, 0xfb, 0xcd,
++	0x78, 0xe2, 0xfc, 0x07, 0x17, 0xea, 0x39, 0xcd, 0x1d, 0x18, 0x15, 0x08,
++	0x80, 0xed, 0x35, 0x03, 0x76, 0x05, 0xa7, 0x01, 0xce, 0x07, 0x32, 0x00,
++	0x9e, 0x01, 0xee, 0x05, 0x5c, 0x05, 0x1c, 0x03, 0xd4, 0x05, 0x0e, 0x02,
++	0xbd, 0x03, 0x9d, 0x02, 0xc6, 0x05, 0x48, 0x00, 0x39, 0x00, 0x42, 0x00,
++	0x44, 0x64, 0x45, 0x00, 0x49, 0x00, 0x40, 0x08, 0x40, 0x00, 0x44, 0x00,
++	0x44, 0x00, 0x3b, 0x10, 0x3f, 0x10, 0x3f, 0x00, 0x53, 0x28, 0x54, 0x48,
++	0x57, 0x58, 0x62, 0x0d, 0x43, 0x00, 0x48, 0x00, 0x52, 0x08, 0x54, 0x00,
++	0x43, 0x00, 0x47, 0x00, 0x49, 0x10, 0x59, 0x10, 0x51, 0x00, 0x5f, 0x20,
++	0x75, 0x40, 0x49, 0x58, 0x56, 0x0f, 0x5d, 0x00, 0x4c, 0x08, 0x31, 0x10,
++	0xd8, 0x08, 0xfc, 0x20, 0x54, 0xfc, 0x6d, 0x03, 0x67, 0x0d, 0xc7, 0x1c,
++	0x62, 0x23, 0xc5, 0x45, 0x4b, 0x52, 0x63, 0x18, 0x0f, 0x02, 0xac, 0x05,
++	0xa9, 0x03, 0x72, 0x12, 0x3f, 0x0a, 0x6b, 0x20, 0x93, 0x04, 0x89, 0x03,
++	0x20, 0x05, 0xbe, 0x1c, 0x3c, 0x03, 0xc0, 0x05, 0x85, 0x02, 0x77, 0x18,
++	0xa0, 0x03, 0x51, 0x04, 0x9a, 0x02, 0x6a, 0x00, 0x35, 0x22, 0x4d, 0x05,
++	0x7a, 0x02, 0xeb, 0x05, 0xfb, 0x1c, 0xaf, 0x03, 0x82, 0x04, 0x0b, 0x02,
++	0x86, 0x18, 0x17, 0x03, 0x59, 0x05, 0x23, 0x03, 0x8a, 0x00, 0x92, 0x00,
++	0xc0, 0x00, 0xfa, 0x00, 0xf0, 0x21, 0x00, 0x00,
++};
++
++#endif

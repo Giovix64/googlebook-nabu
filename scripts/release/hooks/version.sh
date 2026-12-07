@@ -6,7 +6,9 @@
 # Poi: aggiornare "fixed"/"since" in docs/known-issues.json se serve e pubblicare con publish.sh.
 set -euo pipefail
 D=$1; VER=${GBOS_VER:?GBOS_VER=versione nuova (x.y.z, x.y.zE, x.y.zNT)}
-G=CL3B.260622.286.R2
+# build Google dalla partizione stessa (system_ext/product), così vale anche dopo un rebase
+G=$(grep -hm1 -E "^ro\.(system_ext|product)\.build\.id=" "$D/etc/build.prop" 2>/dev/null | cut -d= -f2 || true)
+G=${G:-CL3B.260622.286.R2}
 case $2 in
   vendor)
     sed -i '/^ro.vendor.gbos.version=/d' "$D/build.prop"; echo "ro.vendor.gbos.version=$VER" >> "$D/build.prop" ;;

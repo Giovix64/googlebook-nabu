@@ -100,4 +100,5 @@
     <string name="linux_phase_base">Installing the system and graphics</string>
     <string name="linux_phase_extra">Installing the app store</string>
     <string name="pen_action_failed">That shortcut isn\'t available right now</string>
+    <string name="linux_term_removing">Removing Linux</string>
 </resources>

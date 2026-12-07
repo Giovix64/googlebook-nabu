@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Googlebook OS on Xiaomi Pad 5: Google's Terminal (com.android.virtualization.terminal, in the com.android.virt
+     APEX) needs virtualization, which the Pad 5 doesn't have. do-not-install-in wins over the APEX's install-in:
+     the app is not installed for any user (existing users lose it at the update). The Linux Terminal replaces it. -->
+<config>
+    <install-in-user-type package="com.android.virtualization.terminal">
+        <do-not-install-in user-type="FULL" />
+        <do-not-install-in user-type="SYSTEM" />
+        <do-not-install-in user-type="android.os.usertype.profile.MANAGED" />
+        <do-not-install-in user-type="android.os.usertype.profile.PRIVATE" />
+    </install-in-user-type>
+</config>

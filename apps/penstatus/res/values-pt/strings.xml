@@ -88,4 +88,5 @@
     <string name="linux_term_error">Não foi possível configurar o Linux</string>
     <string name="linux_term_error_desc">Verifique a conexão com a internet e tente de novo.</string>
     <string name="linux_term_retry">Tentar de novo</string>
+    <string name="linux_term_removing">Removendo o Linux</string>
 </resources>

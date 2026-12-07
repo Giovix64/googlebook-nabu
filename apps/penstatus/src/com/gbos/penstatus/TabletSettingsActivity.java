@@ -608,10 +608,35 @@ public class TabletSettingsActivity extends Activity {
     }
 
     // ---------------------------------------------------------------- Linux
+    /** Ultime righe del registro di gbos-linux per l'utente (files/ota/linux_log), "" se non c'è. */
+    private String linuxLog(int lines) {
+        try {
+            java.util.List<String> all = java.nio.file.Files.readAllLines(
+                    new File(new File(getExternalFilesDir(null), "ota"), "linux_log").toPath());
+            return String.join("\n", all.subList(Math.max(0, all.size() - lines), all.size()));
+        } catch (Exception e) { return ""; }
+    }
+
+    /** Riquadro del registro: testo a spaziatura fissa su superficie scura, scorre in fondo. */
+    private TextView logBox(LinearLayout card, String text) {
+        TextView log = u.text(text, 13, Ui.TEXT2, 400);
+        log.setTypeface(android.graphics.Typeface.MONOSPACE);
+        log.setLineSpacing(0, 1.25f);
+        log.setPadding(u.dp(16), u.dp(12), u.dp(16), u.dp(12));
+        log.setBackground(u.round(Ui.BG, 18));
+        card.addView(log, u.top(14));
+        return log;
+    }
+
+    private boolean linuxArchive() {
+        return new File(new File(getExternalFilesDir(null), "linux"), "debian.tar.gz").isFile();
+    }
+
     private void linux() {
         heading("Linux");
         String ls = readOta("linux_status", "none");
         boolean running = ls.equals("running");
+        boolean busy = ls.equals("installing") || ls.equals("removing");
         LinearLayout card = u.column();
         card.setPadding(u.dp(28), u.dp(26), u.dp(28), u.dp(24));
         card.setBackground(u.round(running ? Ui.GREEN_C : Ui.S1, 32));
@@ -625,8 +650,9 @@ public class TabletSettingsActivity extends Activity {
                 : ls.equals("ready") ? u.t("Debian is installed. It starts when you open the Terminal or a Linux app.",
                         "Debian è installato. Parte quando apri il Terminale o un'app Linux.")
                 : ls.equals("installing") ? u.t("Debian is being installed…", "Installazione di Debian in corso…")
-                : ls.startsWith("error") ? u.t("Setting up Linux failed. Open the Terminal to try again.",
-                        "L'installazione di Linux non è riuscita. Apri il Terminale per riprovare.")
+                : ls.equals("removing") ? u.t("Linux is being removed…", "Rimozione di Linux in corso…")
+                : ls.startsWith("error") ? u.t("Setting up Linux failed. Reinstall it, or open the Terminal to try again.",
+                        "L'installazione di Linux non è riuscita. Reinstallalo, o apri il Terminale per riprovare.")
                 : u.t("Debian Linux with a terminal, developer tools and Flathub apps, next to Android.",
                         "Debian Linux con terminale, strumenti di sviluppo e app di Flathub, accanto ad Android.");
         TextView lsv = u.text(lsText, 16, running ? Ui.ON_GREEN_C : Ui.TEXT3, 430);
@@ -635,39 +661,132 @@ public class TabletSettingsActivity extends Activity {
         tp.leftMargin = u.dp(20);
         top.addView(tx, tp);
         card.addView(top);
-        TextView confirm = u.text(u.t("Remove Linux and all the files in it? Your Download folder is not touched.",
-                "Rimuovere Linux e tutti i file al suo interno? La cartella Download non viene toccata."), 17, Ui.TEXT, 500);
+
+        if (busy) {
+            // avanzamento dal vivo: fase · percentuale, barra, ultime righe del registro (ogni secondo)
+            TextView phase = u.text("", 16, Ui.TEXT, 500);
+            card.addView(phase, u.top(20));
+            FrameLayout track = new FrameLayout(this);
+            track.setBackground(u.round(Ui.S3, 6));
+            View fill = new View(this);
+            fill.setBackground(u.round(Ui.BLUE, 6));
+            track.addView(fill, new FrameLayout.LayoutParams(0, -1));
+            card.addView(track, new LinearLayout.LayoutParams(-1, u.dp(8)) {{ topMargin = u.dp(10); }});
+            TextView log = logBox(card, linuxLog(12));
+            Runnable tick = new Runnable() {
+                @Override public void run() {
+                    if (!section.equals("linux") || isFinishing()) return;
+                    String st = readOta("linux_status", "none");
+                    if (!st.equals("installing") && !st.equals("removing")) {
+                        // reinstallazione senza archivio: tolto Linux, il Terminale lo riscarica e lo installa
+                        if (st.equals("none") && getSharedPreferences("linux", MODE_PRIVATE).getBoolean("reinstall", false)) {
+                            getSharedPreferences("linux", MODE_PRIVATE).edit().putBoolean("reinstall", false).apply();
+                            startActivity(new Intent().setClassName(TabletSettingsActivity.this,
+                                    "com.gbos.penstatus.LinuxActivity").putExtra("auto_setup", true));
+                        }
+                        showSection(section, false);
+                        return;
+                    }
+                    Object[] p = LinuxProgress.read(TabletSettingsActivity.this);
+                    int pct = (Integer) p[0];
+                    boolean removing = st.equals("removing");
+                    phase.setText(removing ? u.t("Removing Linux", "Rimozione di Linux")
+                            : p[1] + (pct >= 0 ? " · " + pct + "%" : ""));
+                    int w = track.getWidth();
+                    FrameLayout.LayoutParams fp = (FrameLayout.LayoutParams) fill.getLayoutParams();
+                    fp.width = removing ? w : (int) (w * Math.max(0, pct) / 100f);
+                    fill.setLayoutParams(fp);
+                    fill.setAlpha(removing ? 0.45f : 1f);
+                    String l = linuxLog(12);
+                    if (!l.contentEquals(log.getText())) log.setText(l);
+                    h.postDelayed(this, 1000);
+                }
+            };
+            h.post(tick);
+            content.addView(card, u.top(14));
+            return;
+        }
+
+        // conferme (una alla volta) per Rimuovi e Reinstalla
+        TextView confirm = u.text("", 17, Ui.TEXT, 500);
         confirm.setVisibility(View.GONE);
         card.addView(confirm, u.top(16));
+        // registro dell'ultima operazione (installazione, reinstallazione, rimozione), a richiesta
+        String last = linuxLog(40);
+        TextView log = null;
+        if (!last.isEmpty()) {
+            log = logBox(card, last);
+            log.setVisibility(View.GONE);
+        }
+        final TextView logF = log;
         LinearLayout btns = u.rowLayout();
         btns.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        Ui.Btn logBtn = u.button(u.t("Log", "Log"), Ui.TEXTB, 48, null);
         Ui.Btn remove = u.button(u.t("Remove", "Rimuovi"), Ui.TEXTB, 48, null);
+        Ui.Btn reinstall = u.button(u.t("Reinstall", "Reinstalla"), Ui.TEXTB, 48, null);
         Ui.Btn stop = u.button(u.t("Stop", "Ferma"), Ui.TONAL, 48, null);
         Ui.Btn open = u.button(ls.equals("none") ? u.t("Set up", "Configura") : u.t("Open Terminal", "Apri il Terminale"),
                 Ui.FILLED, 48, () -> startActivity(new Intent().setClassName(this, "com.gbos.penstatus.LinuxActivity")));
+        logBtn.setOnClickListener(v -> {
+            if (logF == null) return;
+            boolean show = logF.getVisibility() == View.GONE;
+            logF.setVisibility(show ? View.VISIBLE : View.GONE);
+            if (show) u.springIn(logF, 0);
+        });
         stop.setOnClickListener(v -> {
             if (request("linux_cmd", "stop")) { lsv.setText(u.t("Stopping Debian…", "Arresto di Debian…")); stop.setVisibility(View.GONE); }
         });
+        final String[] pending = {""};
         remove.setOnClickListener(v -> {
-            if (confirm.getVisibility() == View.GONE) {
+            if (!pending[0].equals("remove")) {
+                pending[0] = "remove";
+                confirm.setText(u.t("Remove Linux and all the files in it? Your Download folder is not touched.",
+                        "Rimuovere Linux e tutti i file al suo interno? La cartella Download non viene toccata."));
                 confirm.setVisibility(View.VISIBLE);
                 u.springIn(confirm, 0);
                 remove.setText(u.t("Yes, remove", "Sì, rimuovi"));
-            } else if (request("linux_cmd", "remove")) {
+                reinstall.setText(u.t("Reinstall", "Reinstalla"));
+            } else if (remove.isEnabled() && request("linux_cmd", "remove")) {
+                remove.setEnabled(false); reinstall.setEnabled(false);   // un solo tocco: niente richieste doppie
+                getSharedPreferences("linux", MODE_PRIVATE).edit().putBoolean("reinstall", false).apply();
+                h.postDelayed(() -> showSection(section, false), 1500);
                 confirm.setVisibility(View.GONE);
                 lsv.setText(u.t("Removing Linux…", "Rimozione di Linux…"));
-                remove.setVisibility(View.GONE); stop.setVisibility(View.GONE);
+            }
+        });
+        reinstall.setOnClickListener(v -> {
+            if (!pending[0].equals("reinstall")) {
+                pending[0] = "reinstall";
+                confirm.setText(u.t("Reinstall Linux from scratch? Everything inside Linux is deleted (apps, settings, "
+                                + "files in the Linux home) and a clean Debian is set up. Your Download folder is not touched.",
+                        "Reinstallare Linux da capo? Tutto ciò che è in Linux viene cancellato (app, impostazioni, file "
+                                + "nella home di Linux) e viene installato un Debian pulito. La cartella Download non viene toccata."));
+                confirm.setVisibility(View.VISIBLE);
+                u.springIn(confirm, 0);
+                reinstall.setText(u.t("Yes, reinstall", "Sì, reinstalla"));
+                remove.setText(u.t("Remove", "Rimuovi"));
+            } else if (reinstall.isEnabled()) {
+                reinstall.setEnabled(false); remove.setEnabled(false);   // un solo tocco: niente richieste doppie
+                // con l'archivio già scaricato: rimozione + installazione in un passo (gbos-linux reinstall);
+                // senza: rimozione, poi il Terminale lo riscarica (ripresa nel tick dello stato "removing")
+                boolean ok = linuxArchive() ? request("linux_cmd", "reinstall") : request("linux_cmd", "remove");
+                if (ok) {
+                    getSharedPreferences("linux", MODE_PRIVATE).edit().putBoolean("reinstall", !linuxArchive()).apply();
+                    confirm.setVisibility(View.GONE);
+                    lsv.setText(u.t("Reinstalling Linux…", "Reinstallazione di Linux…"));
+                    h.postDelayed(() -> showSection(section, false), 1500);
+                }
             }
         });
         if (!running) stop.setVisibility(View.GONE);
-        if (ls.equals("none") || ls.equals("installing")) remove.setVisibility(View.GONE);
-        btns.addView(remove);
-        LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(-2, -2);
-        p1.leftMargin = u.dp(8);
-        btns.addView(stop, p1);
-        LinearLayout.LayoutParams p2 = new LinearLayout.LayoutParams(-2, -2);
-        p2.leftMargin = u.dp(8);
-        btns.addView(open, p2);
+        if (ls.equals("none")) { remove.setVisibility(View.GONE); reinstall.setVisibility(View.GONE); }
+        if (logF == null) logBtn.setVisibility(View.GONE);
+        btns.addView(logBtn);
+        for (View b : new View[]{remove, reinstall, stop, open}) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.leftMargin = u.dp(8);
+            btns.addView(b, lp);
+        }
         card.addView(btns, u.top(18));
         content.addView(card, u.top(14));
         if (running || ls.equals("ready")) storeRow();
@@ -721,6 +840,9 @@ public class TabletSettingsActivity extends Activity {
     }
 
     // ---------------------------------------------------------------- system
+    static final String KSU_VERSION = "v3.4.2";
+    static final String KSU_MANAGER = "https://github.com/KernelSU-Next/KernelSU-Next/releases/tag/" + KSU_VERSION;
+
     private void system() {
         heading(u.t("System", "Sistema"));
         LinearLayout g = addGroup();
@@ -732,6 +854,34 @@ public class TabletSettingsActivity extends Activity {
         g.addView(u.row(u.t("Android security update", "Aggiornamento di sicurezza Android"), patch, null));
         g.addView(u.row(u.t("Device", "Dispositivo"), "Xiaomi Pad 5 (nabu) · Snapdragon 860", null));
         u.regroup(g);
+
+        // optional root (KernelSU Next): gbos-ota writes the root image to the boot partition (root_cmd / root_status)
+        String rs = readOta("root_status", "unavailable");
+        if (rs.equals("unavailable")) return;
+        heading("Root");
+        LinearLayout r = addGroup();
+        boolean want = rs.equals("on") || (rs.equals("reboot") && readOta("root_want", "").equals("on"));
+        String sub = rs.equals("reboot") ? u.t("Restart the tablet to apply the change.", "Riavvia il tablet per applicare la modifica.")
+                : rs.equals("error") ? u.t("The change could not be applied.", "Non è stato possibile applicare la modifica.")
+                : u.t("KernelSU Next. Install the KernelSU Next Manager app below to manage root access. Some apps (banking, Google Wallet) may stop working.",
+                      "KernelSU Next. Installa qui sotto l'app KernelSU Next Manager per gestire i permessi di root. Alcune app (banche, Google Wallet) potrebbero smettere di funzionare.");
+        r.addView(u.switchRow(u.t("Root access", "Accesso root"), sub, want, on -> {
+            request("root_want", on ? "on" : "off");
+            boolean ok = request("root_cmd", on ? "on" : "off");
+            if (ok) Toast.makeText(this, u.t("Restart the tablet to apply", "Riavvia il tablet per applicare"), Toast.LENGTH_LONG).show();
+            return ok;
+        }));
+        // the manager must match the KernelSU Next version built into the root image (KSU_MANAGER below)
+        Ui.Btn mg = u.button(u.t("Download", "Scarica"), Ui.TONAL, 48, () -> {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(KSU_MANAGER))); } catch (Exception ignored) {}
+        });
+        r.addView(u.row("KernelSU Next Manager", u.t("Version " + KSU_VERSION + " (official, from GitHub)",
+                "Versione " + KSU_VERSION + " (ufficiale, da GitHub)"), mg));
+        if (rs.equals("reboot")) {
+            Ui.Btn rb = u.button(u.t("Restart now", "Riavvia ora"), Ui.FILLED, 48, () -> request("reboot_now", "1"));
+            r.addView(u.row(u.t("Restart required", "Riavvio necessario"), "", rb));
+        }
+        u.regroup(r);
     }
 
     // ---------------------------------------------------------------- names and icons

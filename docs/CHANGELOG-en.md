@@ -1,9 +1,46 @@
+## 1.0.14
+- System updates: if the connection drops during a small (incremental) update, the next try stays small instead of downloading the full 2.9 GB package
+- With root turned on, system updates stay small (incremental) instead of always falling back to the full package
+- Fixed: the welcome screen after an update came back at every restart if it was closed before the end
+- Device helper 2.6.8
+## 1.0.13
+- Battery level is now accurate: the battery's own profile (8720 mAh) is loaded into the fuel gauge, so the percentage no longer climbs too fast while charging or reads high at the end
+- Fixed: Night Light (and other color filters like color correction and inversion) made the screen flicker between normal and filtered colors
+- Optional root with KernelSU Next in Settings for tablet > System (off by default; it can break banking apps and Wallet), kept after system updates
+- Device info shows the processor (Snapdragon SM8150) instead of "unknown"
+- Device helper 2.6.6
+## 1.0.12
+- Linux apps now open (and settings apply) while a system update is downloading
+- Play Store updates behind a VPN: the fix from 1.0.9 now really turns on by itself
+- Charging at 9 V keeps full speed up to 45 °C (was 40 °C) and slows down further above 50 °C
+## 1.0.11
+- Charging: much faster and steadier with USB-C PD chargers that offer 9 V (most phone and laptop chargers, e.g. Samsung 25/45/65 W): about 3 A into the battery instead of 1-1.5 A, with a battery temperature guard
+- Fixed: with 9 V chargers the fast-charge chip ran unregulated, which could make charging slow or stop and start
+## 1.0.10
+- Installing Linux retries downloads when the connection drops for a moment, instead of failing
+- Fixed: tapping Reinstall (or Remove) twice in Settings for tablet > Linux could start two operations at once
+## 1.0.9
+- Settings for tablet > Linux: Reinstall Linux from scratch in one tap, and follow installing, reinstalling and removing with a live progress bar and log
+- Fixed: installing Linux could stop at 80% ("Installing the system and graphics") and never finish
+- Play Store updates now work behind a VPN: Google services running in the background also use the VPN (useful where Google is blocked)
+## 1.0.8
+- Bluetooth devices stay connected when the screen turns off: music on Bluetooth headphones and speakers keeps playing, and keyboards, mice and the pen can wake the tablet
+## 1.0.7
+- Based on the Googlebook OS December update (CL3B.260622.301.R2), with the December 2026 security patches
+- From Google: network shares (SMB) and pinned folders in Files, Caps Lock back on the keyboard, numbered virtual desks with a switcher in the taskbar, and many fixes
+- Device helper 2.6.4
+## 1.0.6
+- Linux apps use the graphics processor again (games like SuperTuxKart run smoothly)
+- Real multitouch in Linux apps: games show their touch controls, and apps get touch gestures, Firefox included (Linux windows app 1.1)
+- Removed Google's stock Terminal app (it can't run on this tablet): use the Linux Terminal
+- Removed Termux:X11: Linux apps open in their own windows, it was no longer used
+- Linux: FUSE works, so you can mount network folders (for example with sshfs) and run AppImages
+- Linux downloads (Firefox, Files…) go to the Download folder you see in Android, and the other way round
+- Linux: .deb packages open in GNOME Software, to install them with a tap
+- Device helper 2.6.3
 ## 1.0.1
 - Linux app store (GNOME Software with Flathub): if you skipped it in the setup, the welcome back screen offers it, and you can install it any time from Settings for tablet > Linux
 - Fixed: a big empty box in Settings for tablet > Linux after tapping Install
-- Linux apps use the graphics processor again (games like SuperTuxKart run smoothly)
-- Real multitouch in Linux apps: games show their touch controls, and apps get touch gestures
-- Google's Terminal app (it can't run on this tablet) is hidden: use the Linux Terminal
 - Device helper 2.6.2
 ## 0.99.9
 - A new look for the setup, the welcome back screen, System update and Settings for tablet, in the Googlebook OS style: big expressive type, shapes that move and morph, grouped settings and new switches

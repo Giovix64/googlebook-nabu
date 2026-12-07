@@ -6,7 +6,8 @@
 #             (FILE_HASH, FILE_SIZE, METADATA_HASH, METADATA_SIZE, AUTHORIZATION)
 #   reboot    riavvio dopo un aggiornamento riuscito
 #   reboot_now  riavvio subito (Settings for tablet > Microphone)
-#   linux_cmd   Linux: install | start | stop | remove | display | apps | app:<id> (gbos-linux.sh)
+#   root_cmd    root facoltativo KernelSU Next: on | off (stato in root_status)
+#   linux_cmd   Linux: install | reinstall | start | stop | remove | display | apps | app:<id> (gbos-linux.sh)
 # e legge lo stato da  status  (state=..., progress=0..100, error=...).
 #
 # La sicurezza non dipende da questo script: update_engine installa solo pacchetti firmati con la chiave
@@ -37,13 +38,21 @@ apply() {   # apply <dir>
         headers="$headers$k=$v
 " ;;
     esac
-  done < "$d/request"
-  rm -f "$d/request"
+  done < "$d/request.run"
+  rm -f "$d/request.run"
   if [ -z "$url" ] || [ -z "$size" ]; then status "$d" state=error "error=Invalid request"; return; fi
   since=$($TB/date +'%m-%d %H:%M:%S.000')
   status "$d" state=starting progress=0 "since=$since" "total=$size"
   $UEC --reset_status >/dev/null 2>&1
+  # Root attivo: l'incrementale controlla che il boot dello slot attuale sia quello originale (altrimenti "source
+  # hash mismatch" e si finisce sul pacchetto completo). Si rimette il boot senza root per la durata dell'OTA; se
+  # l'OTA va a buon fine lo slot nuovo riprende il root con root_boot_check, se fallisce si rimette subito.
+  root_was=
+  if [ -f $RD/enabled ] && [ -f $RD/boot-stock.img ]; then
+    dd if=$RD/boot-stock.img of="$(root_part)" bs=1048576 conv=fsync 2>/dev/null && root_was=1
+  fi
   monitor "$d" "$since" "$size" "$url" "$headers"
+  if [ -n "$root_was" ] && ! grep -q '^state=done' "$d/status" 2>/dev/null; then root_apply on; fi
 }
 
 # monitor <dir> <ora di inizio> <byte totali> <url> <intestazioni>: avvia update_engine e lo segue.
@@ -61,9 +70,30 @@ UELOG=/data/misc/update_engine_log
 applied() { [ -f "$PREFS/update-completed-on-boot-id" ] && [ "$(cat "$PREFS/update-completed-on-boot-id")" = "$(cat "$PREFS/boot-id" 2>/dev/null)" ]; }
 uelog() { ls -t "$UELOG"/update_engine.* 2>/dev/null | head -1; }
 uelines() { [ -n "$1" ] && [ -f "$1" ] && wc -l < "$1" || echo 0; }
+# VPN del desktop anche per l'utente 0 (#9): l'immagine ha l'utente di sistema "headless" (0), dove girano anche GMS e
+# il Play Store; una VPN copre solo l'utente che la avvia (10), quindi nei Paesi dove Google è bloccato il controllo
+# degli aggiornamenti di Play (token da GMS dell'utente 0) falliva. Quando compare un'interfaccia tun (una VPN), si
+# aggiungono alla sua rete in netd le app dell'utente 0 (uid 10000-19999; i servizi di sistema restano fuori). Quando
+# la VPN si spegne Android cancella la rete e le regole spariscono. Controllo ogni 5 s senza processi (glob della shell).
+vpn_user0() {
+  cur=""
+  for t in /sys/class/net/tun[0-9]*; do   # tun0, tun1... (tunl0 è un tunnel di sistema)
+    [ -f "$t/ifindex" ] && read -r ix < "$t/ifindex" && cur="$cur$ix "
+  done
+  [ "$cur" = "${last_vpn_if:-}" ] && return 0
+  last_vpn_if=$cur
+  [ -n "$cur" ] || return 0
+  sleep 2   # la rete VPN viene registrata in ConnectivityService subito dopo l'interfaccia
+  for n in $(/system/bin/dumpsys connectivity 2>/dev/null | grep "NetworkAgentInfo{" | grep "VPN CONNECTED" | \
+             sed -n 's/.*network{\([0-9]*\)}.*/\1/p' | sort -u); do
+    /system/bin/ndc network users add "$n" 10000-19999 >/dev/null 2>&1
+  done
+}
+
 monitor() {
   d=$1; since=$2; total=$3; url=$4; headers=$5; tries=0
-  while true; do
+
+while true; do
     log=$(uelog); start=$(uelines "$log")
     if ! $UEC --update --payload="$url" --offset=0 --size="$total" --headers="$headers" >/dev/null 2>&1; then
       status "$d" state=error "error=update_engine refused the update"; return
@@ -133,7 +163,7 @@ for d in /data/media/*/Android/data/com.gbos.*/files/ota; do
       # aggiornamento interrotto dal riavvio (o da un flash via fastboot): update_engine non lo riprende da solo,
       # quindi lo si annulla e l'app ripropone l'aggiornamento (prima restava bloccata su "downloading")
       $UEC --cancel >/dev/null 2>&1; $UEC --reset_status >/dev/null 2>&1
-      rm -f "$d/status" "$d/request" ;;
+      rm -f "$d/status" "$d/request" "$d/request.run" ;;
     state=done) applied || rm -f "$d/status" ;;
     *) rm -f "$d/status" ;;
   esac
@@ -174,6 +204,21 @@ power_enforce() {   # power_enforce <modo>
   return 0
 }
 lid_done=0
+# Filtri colore (Luce notturna, correzione e inversione colori, attenuazione extra): drm_hwcomposer applica la matrice
+# sul display (CTM della CRTC), ma con i livelli che passano fra composizione GPU e overlay lo schermo alternava
+# colori normali e filtrati (6/12). Con un filtro attivo si compone tutto in GPU (SurfaceFlinger 1008 = niente
+# overlay hardware), dove la matrice resta stabile; senza filtri si torna agli overlay.
+cm_check() {
+  s=$($CMD settings list --user current secure </dev/null 2>/dev/null) || return 0
+  case $s in
+    *night_display_activated=1*|*accessibility_display_daltonizer_enabled=1*|\
+    *accessibility_display_inversion_enabled=1*|*reduce_bright_colors_activated=1*) w=1 ;;
+    *) w=0 ;;
+  esac
+  sf=$(pidof surfaceflinger)   # SurfaceFlinger riavviato: l'impostazione 1008 si perde, va rimandata
+  [ "$w" = "${last_cm:-}" ] && [ "$sf" = "${last_sf:-}" ] && return 0
+  /system/bin/service call SurfaceFlinger 1008 i32 "$w" </dev/null >/dev/null 2>&1 && last_cm=$w && last_sf=$sf
+}
 # Standby leggero (Settings for tablet, files/ota/light_standby, attivo se manca): un wakelock del kernel impedisce
 # la sospensione profonda (s2idle). Schermo spento, Doze e modalità di consumo restano; il kernel non entra mai nel
 # percorso di sospensione dove il SoC si resettava (0.4.2x). Su questo tablet s2idle arriva solo agli stati
@@ -183,6 +228,41 @@ light_standby() {
     1) echo gbos_light_standby > /sys/power/wake_lock 2>/dev/null ;;
     0) echo gbos_light_standby > /sys/power/wake_unlock 2>/dev/null ;;
   esac
+}
+# Root facoltativo (KernelSU Next, Settings for tablet > Sistema): l'app scrive root_cmd = on | off, gbos-ota risponde
+# in root_status = on | off | reboot (vale dal prossimo riavvio) | error | unavailable.
+# boot-root.img (vendor) = boot.img della stessa versione con ksuinit + kernelsu.ko nel ramdisk (make_boot_root.py).
+# $RD/enabled = root scelto; $RD/boot-stock.img = boot senza root dello slot attuale (per toglierlo).
+# Dopo un OTA lo slot nuovo parte col boot senza root: root_boot_check riscrive boot-root.img del vendor nuovo.
+RB=/vendor/etc/gbos-root/boot-root.img; RD=/data/gbos-root
+root_part() { echo "/dev/block/by-name/boot$(getprop ro.boot.slot_suffix)"; }
+root_state() {
+  [ -f $RB ] || { echo unavailable; return; }
+  if [ -f $RD/enabled ]; then [ -d /sys/module/kernelsu ] && echo on || echo reboot
+  else [ -d /sys/module/kernelsu ] && echo reboot || echo off; fi
+}
+root_apply() {   # $1 = on | off
+  P=$(root_part); [ -b "$P" ] && [ -f $RB ] || return 1
+  case $1 in
+    on)
+      mkdir -p $RD && chmod 700 $RD
+      sz=$($TB/stat -c %s $RB)
+      cur=$(head -c "$sz" "$P" | sha256sum | cut -d' ' -f1); new=$(sha256sum < $RB | cut -d' ' -f1)
+      if [ "$cur" != "$new" ]; then
+        dd if="$P" of=$RD/boot-stock.img.tmp bs=1048576 2>/dev/null && mv $RD/boot-stock.img.tmp $RD/boot-stock.img || return 1
+        dd if=$RB of="$P" bs=1048576 conv=fsync 2>/dev/null || return 1
+      fi
+      touch $RD/enabled ;;
+    off)
+      [ -f $RD/boot-stock.img ] || return 1
+      dd if=$RD/boot-stock.img of="$P" bs=1048576 conv=fsync 2>/dev/null || return 1
+      rm -f $RD/enabled ;;
+  esac
+  sync
+}
+root_boot_check() {   # una volta per avvio: root scelto ma il boot dello slot attuale è senza (dopo un OTA)
+  [ -f $RD/enabled ] && [ -f $RB ] && [ ! -d /sys/module/kernelsu ] || return 0
+  root_apply on && echo "gbos-ota: root riapplicato su $(root_part), serve un riavvio" >&2
 }
 # Impostazioni rapide: il riquadro "Rotazione automatica" di Google non fa nulla sul Pad 5 (la rotazione arriva dal DSP
 # dei sensori tramite gbos-ssc): al suo posto quello del Device helper, più la torcia. Una volta per utente; SystemUI
@@ -264,7 +344,14 @@ while true; do
       grep -q '^state=done' "$d/status" 2>/dev/null && ! applied && rm -f "$d/status"
       status_checked=1   # serve una volta sola, appena la memoria utente è pronta
     fi
-    [ -f "$d/request" ] && apply "$d"
+    # aggiornamento OTA in un processo a parte: mentre scarica (anche mezz'ora) il ciclo continua a servire le altre
+    # richieste (app Linux, impostazioni). Prima il download bloccava tutto: le app Linux non si aprivano (6/12).
+    # Uno alla volta (ota_pid); la richiesta passa a request.run così il giro dopo non la riprende.
+    if [ -f "$d/request" ] && ! { [ -n "${ota_pid:-}" ] && kill -0 "$ota_pid" 2>/dev/null; }; then
+      mv -f "$d/request" "$d/request.run"
+      ( apply "$d" ) </dev/null >/dev/null 2>&1 &
+      ota_pid=$!
+    fi
     # dimensione dello schermo da "Settings for tablet": density = numero (dpi) oppure "reset"
     if [ -f "$d/density" ]; then
       dv=$(cat "$d/density"); rm -f "$d/density"
@@ -279,18 +366,19 @@ while true; do
     if [ -f "$d/linux_cmd" ]; then
       lc=$(cat "$d/linux_cmd"); rm -f "$d/linux_cmd"
       case $lc in
-        install) (setsid /vendor/bin/gbos-linux.sh install "${d%/ota}/linux/debian.tar.gz" </dev/null >/dev/null 2>&1 &) ;;
-        start|stop|remove|display|apps|store) (setsid /vendor/bin/gbos-linux.sh "$lc" </dev/null >/dev/null 2>&1 &) ;;
+        install) (GBOS_APPDIR=$d setsid /vendor/bin/gbos-linux.sh install "${d%/ota}/linux/debian.tar.gz" </dev/null >/dev/null 2>&1 &) ;;
+        reinstall) (GBOS_APPDIR=$d setsid /vendor/bin/gbos-linux.sh reinstall "${d%/ota}/linux/debian.tar.gz" </dev/null >/dev/null 2>&1 &) ;;
+        start|stop|remove|display|apps|store) (GBOS_APPDIR=$d setsid /vendor/bin/gbos-linux.sh "$lc" </dev/null >/dev/null 2>&1 &) ;;
         app:*) id=${lc#app:}
            case $id in ""|*[!A-Za-z0-9._-]*) ;;
-             *) (setsid /vendor/bin/gbos-linux.sh app "$id" </dev/null >/dev/null 2>&1 &) ;;
+             *) (GBOS_APPDIR=$d setsid /vendor/bin/gbos-linux.sh app "$id" </dev/null >/dev/null 2>&1 &) ;;
            esac ;;
       esac
     fi
     # tema delle app Linux come Android (Device helper: dark | light)
     if [ -f "$d/linux_theme" ]; then
       lt=$(cat "$d/linux_theme"); rm -f "$d/linux_theme"
-      case $lt in dark|light) (setsid /vendor/bin/gbos-linux.sh theme "$lt" </dev/null >/dev/null 2>&1 &) ;; esac
+      case $lt in dark|light) (GBOS_APPDIR=$d setsid /vendor/bin/gbos-linux.sh theme "$lt" </dev/null >/dev/null 2>&1 &) ;; esac
     fi
     # Linux avviato: DNS della rete attuale (le reti universitarie bloccano i DNS pubblici; il Wi-Fi può arrivare
     # dopo l'avvio di Linux o cambiare)
@@ -311,7 +399,18 @@ while true; do
     fi
     if [ -f /data/gbos-linux/debian/var/lib/gbos/catalog-dirty ] && [ -x /vendor/bin/gbos-linux.sh ] && \
        ! pgrep -f "gbos-linux.sh apps" >/dev/null 2>&1; then
-      (setsid /vendor/bin/gbos-linux.sh apps </dev/null >/dev/null 2>&1 &)
+      (GBOS_APPDIR=$d setsid /vendor/bin/gbos-linux.sh apps </dev/null >/dev/null 2>&1 &)
+    fi
+    # root facoltativo (Settings for tablet > Sistema): root_cmd = on | off, stato in root_status
+    if [ -f "$d/root_cmd" ]; then
+      rc=$(cat "$d/root_cmd"); rm -f "$d/root_cmd"
+      case $rc in on|off) root_err=; root_apply "$rc" || root_err=1 ;; esac
+    fi
+    rs=$(root_state); [ -n "${root_err:-}" ] && rs=error
+    rd "$d/root_status"
+    if [ "$R" != "$rs" ]; then
+      echo "$rs" > "$d/root_status.tmp"; chown "$($TB/stat -c %u:%g "$d")" "$d/root_status.tmp"
+      chcon "$($TB/ls -Zd "$d" | cut -d' ' -f1)" "$d/root_status.tmp" 2>/dev/null; mv "$d/root_status.tmp" "$d/root_status"
     fi
     # riavvio chiesto da "Settings for tablet" (microfono non disponibile in questo avvio)
     if [ -f "$d/reboot_now" ]; then
@@ -328,6 +427,9 @@ while true; do
   tick=$(( (${tick:-0} + 1) % 5 ))
   qtick=$(( (${qtick:-0} + 1) % 60 ))      # ogni minuto, finché non è fatto per l'utente attuale
   [ $qtick = 1 ] && booted && { qs_tiles; gterm_off; }
+  [ $tick = 0 ] && vpn_user0
+  [ $(( tick % 2 )) = 0 ] && booted && cm_check   # filtri colore: ogni ~2 secondi
+  [ -z "${root_checked:-}" ] && booted && { root_boot_check; root_checked=1; }
   if [ "$mode" != "${last_mode:-}" ] || [ $tick = 0 ]; then
     booted && power_enforce "$mode" && last_mode=$mode
   fi

@@ -27,16 +27,40 @@ U=droid
 UID_=5900
 PORT=7681
 # cartella del Device helper dell'utente Android che lo usa (10 sul desktop, 0 altrimenti)
-APPDIR=$(ls -d /data/media/*/Android/data/com.gbos.devicehelper/files/ota 2>/dev/null | tail -1)
+APPDIR=${GBOS_APPDIR:-$(ls -d /data/media/*/Android/data/com.gbos.devicehelper/files/ota 2>/dev/null | head -1)}   # utente che ha chiesto (gbos-ota), se no il primo
 AUSER=${APPDIR#/data/media/}; AUSER=${AUSER%%/*}; [ -n "$APPDIR" ] || AUSER=10
 
 mkdir -p $R
 chmod 711 $R
 
 log() { echo "$(date '+%F %T') $*" >> $LOG; }
-appstate() {   # stato per il Device helper (se la sua cartella esiste)
-  [ -d "$APPDIR" ] || return 0
-  echo "$1" > "$APPDIR/linux_status.tmp" && mv "$APPDIR/linux_status.tmp" "$APPDIR/linux_status"
+# registro per l'utente (Settings for tablet > Linux, Terminale): files/ota/linux_log di ogni utente Android, righe
+# brevi in inglese; azzerato all'inizio di installazione, reinstallazione e rimozione
+ulog() {
+  for a in /data/media/*/Android/data/com.gbos.devicehelper/files/ota; do
+    [ -d "$a" ] && echo "$(date '+%T') $*" >> "$a/linux_log"
+  done; log "$*"; return 0
+}
+# una sola installazione/reinstallazione/rimozione alla volta: due tocchi su "Sì, reinstalla" avviavano due processi
+# che cancellavano ed estraevano in parallelo. Il lock contiene il PID (exec di reinstall -> install mantiene il PID)
+oplock() {
+  if ! mkdir $R/.op-lock 2>/dev/null; then
+    p=$(cat $R/.op-lock/pid 2>/dev/null)
+    if [ "$p" != "$$" ] && [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then log "$1 ignorato: operazione già in corso ($p)"; exit 0; fi
+    mkdir -p $R/.op-lock
+  fi
+  echo $$ > $R/.op-lock/pid
+  trap 'rm -rf $R/.op-lock' EXIT
+}
+ulog_reset() {
+  for a in /data/media/*/Android/data/com.gbos.devicehelper/files/ota; do
+    [ -d "$a" ] && : > "$a/linux_log" && chown "$(stat -c %u:%g "$a")" "$a/linux_log" 2>/dev/null
+  done; return 0
+}
+appstate() {   # stato per il Device helper di OGNI utente Android (Linux è unico per il tablet: niente stati vecchi altrove)
+  for a in /data/media/*/Android/data/com.gbos.devicehelper/files/ota; do
+    [ -d "$a" ] && echo "$1" > "$a/linux_status.tmp" && mv "$a/linux_status.tmp" "$a/linux_status"
+  done; return 0
 }
 mounted() { grep -q " $1 " /proc/mounts; }
 
@@ -49,7 +73,7 @@ do_mounts() {
     # /dev minimo: solo i dispositivi che servono (niente blocchi, niente nodi di Android)
     mount -t tmpfs -o mode=755,nosuid tmpfs $ROOT/dev
     # nodi creati con mknod (il mount di toybox non fa bind di file di dispositivo: li prende per immagini disco)
-    for d in "null 1 3" "zero 1 5" "full 1 7" "random 1 8" "urandom 1 9" "tty 5 0"; do
+    for d in "null 1 3" "zero 1 5" "full 1 7" "random 1 8" "urandom 1 9" "tty 5 0" "fuse 10 229"; do   # fuse: sshfs, rclone mount, AppImage
       set -- $d; rm -f $ROOT/dev/$1; mknod -m 666 $ROOT/dev/$1 c $2 $3
     done
     mkdir -p $ROOT/dev/pts $ROOT/dev/shm $ROOT/dev/dri
@@ -78,6 +102,7 @@ export MESA_LOADER_DRIVER_OVERRIDE=zink
 # finestre separate (Xvfb, senza DRI3): zink presenta con la WSI di Vulkan; senza questa variabile OpenGL
 # ripiegava su llvmpipe (CPU) o non partiva (GLX). Con: Turnip, Adreno 640.
 export LIBGL_KOPPER_DRI2=1
+export MOZ_USE_XINPUT2=1   # Firefox/Thunderbird: tocchi veri (XInput2) invece del mouse
 export MESA_VK_WSI_DEBUG=sw
 # kernel senza System V IPC (prima del kernel Flathub): memoria condivisa e semafori emulati (app Qt 5 come
 # OpenBoard), MIT-SHM di Qt spento. Con il System V vero l'emulazione va tolta: i suoi segmenti esistono solo nel
@@ -117,6 +142,15 @@ POL
   # cartella Download dell'utente Android, in /mnt/shared (gruppo media_rw)
   mkdir -p $ROOT/mnt/shared
   [ -d /data/media/$AUSER/Download ] && ! mounted $ROOT/mnt/shared && mount -o bind /data/media/$AUSER/Download $ROOT/mnt/shared
+  # la stessa cartella come ~/Downloads (cartella dei download di Linux: Firefox, Nautilus, Flatpak): i file scaricati
+  # da Linux si vedono in Android e viceversa. Bind e non link: le sandbox di Flatpak non seguono i link fuori dalla home
+  if [ -d /data/media/$AUSER/Download ] && [ -d $ROOT/home/$U ] && ! mounted $ROOT/home/$U/Downloads; then
+    [ -L $ROOT/home/$U/Downloads ] && rm -f $ROOT/home/$U/Downloads
+    mkdir -p $ROOT/home/$U/Downloads && chown $UID_:$UID_ $ROOT/home/$U/Downloads
+    mount -o bind /data/media/$AUSER/Download $ROOT/home/$U/Downloads
+    D=$ROOT/home/$U/.config/user-dirs.dirs
+    grep -q XDG_DOWNLOAD_DIR $D 2>/dev/null || { mkdir -p ${D%/*}; echo 'XDG_DOWNLOAD_DIR="$HOME/Downloads"' >> $D; chown -R $UID_:$UID_ ${D%/*}; }
+  fi
   # DNS: Android non ha un resolv.conf; DNS pubblici (il resolver di netd non è raggiungibile dal chroot)
   [ -L $ROOT/etc/resolv.conf ] && rm -f $ROOT/etc/resolv.conf   # nell'immagine LXC è un link a systemd-resolved
   write_dns
@@ -173,13 +207,15 @@ kill_inside() {   # processi con la radice nel contenitore (chroot) o nel suo na
   rm -f $R/nsroot.pid
 }
 
+# env -i toglie l'ambiente di chi chiama: DEBIAN_FRONTEND va messo qui, altrimenti con TERM impostato debconf usa
+# dialog e un pacchetto che fa domande (keyboard-configuration) blocca apt per sempre (issue GitHub, 80% fermo)
 inside() {
   NSP=$(nsroot_pid)
   if [ -n "$NSP" ]; then
-    nsenter -t "$NSP" -m -- /usr/bin/env -i HOME=/root TERM=xterm-256color LANG=C.UTF-8 \
+    nsenter -t "$NSP" -m -- /usr/bin/env -i HOME=/root DEBIAN_FRONTEND=noninteractive DEBCONF_NONINTERACTIVE_SEEN=true TERM=xterm-256color LANG=C.UTF-8 \
       PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin "$@"
   else
-    chroot $ROOT /usr/bin/env -i HOME=/root TERM=xterm-256color LANG=C.UTF-8 \
+    chroot $ROOT /usr/bin/env -i HOME=/root DEBIAN_FRONTEND=noninteractive DEBCONF_NONINTERACTIVE_SEEN=true TERM=xterm-256color LANG=C.UTF-8 \
       PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin "$@"
   fi
 }
@@ -193,10 +229,13 @@ progress() {
 # riportato tra da% e a%; esito = quello di apt
 apt_p() {
   lo=$1; hi=$2; ph=$3; shift 3
-  ( DEBIAN_FRONTEND=noninteractive inside apt-get -o DPkg::Lock::Timeout=600 -o APT::Status-Fd=3 "$@" 3>&1 >> $LOG 2>&1
+  ( DEBIAN_FRONTEND=noninteractive inside apt-get -o DPkg::Lock::Timeout=600 -o Acquire::Retries=5 -o APT::Status-Fd=3 "$@" 3>&1 >> $LOG 2>&1
     echo $? > $R/.aptrc ) | while IFS=: read -r kind pkg pct rest; do
       case $kind in dlstatus|pmstatus) p=${pct%%.*}; case $p in ''|*[!0-9]*) continue ;; esac
-        progress $(( lo + (hi - lo) * p / 100 )) $ph ;; esac
+        progress $(( lo + (hi - lo) * p / 100 )) $ph
+        # una riga per pacchetto nel registro dell'utente ("Installing sudo", "Configuring locales"...)
+        if [ "$kind" = pmstatus ] && [ "$pkg:$rest" != "${lastp:-}" ]; then lastp="$pkg:$rest"; ulog "$rest"; fi ;;
+        pmerror) ulog "Error: $pkg ${rest:-}" ;; esac
     done
   return $(cat $R/.aptrc 2>/dev/null || echo 1)
 }
@@ -227,7 +266,12 @@ first_setup() {   # una sola volta dopo l'installazione: utente, gruppi di Andro
   grep -q nabu-linux $ROOT/etc/hosts || echo "127.0.1.1 nabu-linux" >> $ROOT/etc/hosts
   write_dns   # DNS del Wi-Fi di adesso (all'installazione la rete può essere arrivata dopo i montaggi)
   progress 15 update
-  inside apt-get update >> $LOG 2>&1 &&
+  ulog "Updating the package lists"
+  # tastiera senza domande; e pacchetti lasciati a metà da un tentativo bloccato (apt rifiuta finché non sono configurati)
+  printf 'keyboard-configuration keyboard-configuration/layoutcode string us\nkeyboard-configuration keyboard-configuration/modelcode string pc105\n' | \
+    inside debconf-set-selections >> $LOG 2>&1
+  inside dpkg --configure -a >> $LOG 2>&1
+  inside apt-get -o Acquire::Retries=5 update >> $LOG 2>&1 &&
   apt_p 20 90 base install -y --no-install-recommends \
     sudo locales bash-completion ca-certificates less nano procps curl socat xkb-data \
     openbox mesa-vulkan-drivers libgl1-mesa-dri librsvg2-bin dbus pulseaudio libasound2-plugins \
@@ -368,7 +412,7 @@ display_windows() {
       inside /usr/sbin/runuser -u $U -- Xvfb :0 -screen 0 6144x3840x24 -nolisten tcp -nolisten local -extension MIT-SHM >> $LOG 2>&1 &
       if [ ! -f $R/.xorg-tried ] && [ -x $ROOT/usr/bin/apt-get ]; then
         touch $R/.xorg-tried
-        ( DEBIAN_FRONTEND=noninteractive inside apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends \
+        ( DEBIAN_FRONTEND=noninteractive inside apt-get -o DPkg::Lock::Timeout=600 -o Acquire::Retries=5 install -y --no-install-recommends \
             xserver-xorg-core xserver-xorg-video-dummy xserver-xorg-input-evdev >> $LOG 2>&1 && log "Xorg installato (touch dal prossimo avvio)" ) &
       fi
     fi
@@ -412,6 +456,28 @@ setup_flathub() {
     https://dl.flathub.org/repo/flathub.flatpakrepo >> $LOG 2>&1 && log "Flathub aggiunto" || log "Flathub non aggiunto (rete?)"
 }
 
+# Pacchetti .deb: aperti con GNOME Software (Nautilus, Firefox: "Apri con"), installati da PackageKit (apt). Regola polkit:
+# l'utente droid installa senza password (ha già sudo senza password, quindi nessun privilegio in più)
+deb_handler() {
+  [ -x $ROOT/usr/bin/gnome-software ] || return 0
+  A=$ROOT/usr/local/share/applications/gbos-deb-install.desktop
+  [ -f $A ] && return 0
+  mkdir -p ${A%/*} $ROOT/etc/polkit-1/rules.d $ROOT/etc/xdg
+  printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Software Install' 'Icon=org.gnome.Software' \
+    'Exec=gnome-software --local-filename=%f' 'MimeType=application/vnd.debian.binary-package;application/x-deb;' \
+    'NoDisplay=true' > $A
+  printf '%s\n' 'polkit.addRule(function(action, subject) {' \
+    '  if (action.id.indexOf("org.freedesktop.packagekit.") == 0 && subject.user == "droid") return polkit.Result.YES;' \
+    '});' > $ROOT/etc/polkit-1/rules.d/49-gbos-packagekit.rules
+  M=$ROOT/etc/xdg/mimeapps.list
+  grep -q "^\[Default Applications\]" $M 2>/dev/null || echo "[Default Applications]" >> $M
+  grep -q "vnd.debian.binary-package" $M || \
+    sed -i '/^\[Default Applications\]/a application/vnd.debian.binary-package=gbos-deb-install.desktop\napplication/x-deb=gbos-deb-install.desktop' $M
+  chmod 644 $A $M $ROOT/etc/polkit-1/rules.d/49-gbos-packagekit.rules
+  inside update-desktop-database /usr/local/share/applications >/dev/null 2>&1
+  log ".deb: si aprono con GNOME Software"
+}
+
 start_terminal() {
   # un ttyd rimasto (avvio precedente) terrebbe la porta con il token vecchio: l'app userebbe quello nuovo -> 401
   pkill -f "^/usr/local/bin/ttyd -i 127.0.0.1" 2>/dev/null; sleep 1
@@ -429,16 +495,21 @@ start_terminal() {
 case "${1:-}" in
   install)
     [ -f "${2:-}" ] || { echo "uso: $0 install <debian.tar.gz>"; exit 2; }
+    oplock install
+    [ "${3:-}" = keep-log ] || ulog_reset
     appstate installing
     kill_inside; do_umounts
     rm -rf $ROOT $R/.configured
     mkdir -p $ROOT
     log "installazione da $2"
+    ulog "Installing Linux (Debian 13)"
     progress 2 extract
-    if ! tar -xzf "$2" -C $ROOT >> $LOG 2>&1; then appstate "error:extract"; exit 1; fi
+    ulog "Unpacking Debian"
+    if ! tar -xzf "$2" -C $ROOT >> $LOG 2>&1; then appstate "error:extract"; ulog "Error: the Debian archive could not be unpacked"; exit 1; fi
     progress 12 extract
     do_mounts
-    if ! first_setup; then appstate "error:setup"; log "configurazione fallita"; exit 1; fi
+    ulog "Setting up the system (user, network, packages)"
+    if ! first_setup; then appstate "error:setup"; log "configurazione fallita"; ulog "Error: setup failed (check the internet connection)"; exit 1; fi
     # pacchetti scelti nel setup/Bentornato (files/ota/linux_extra, es. "gnome-software packagekit polkitd"): solo nomi di pacchetto validi
     if [ -n "$APPDIR" ] && [ -f "$APPDIR/linux_extra" ]; then
       X=$(tr -c 'a-z0-9.+\n -' ' ' < "$APPDIR/linux_extra" | head -c 300); rm -f "$APPDIR/linux_extra"
@@ -448,6 +519,7 @@ case "${1:-}" in
       setup_flathub
     fi
     progress 100 done
+    ulog "Linux is ready"
     appstate ready; log "installato"
     "$0" apps </dev/null >/dev/null 2>&1 ;;
   store)
@@ -459,9 +531,9 @@ case "${1:-}" in
     for i in $(seq 120); do mkdir $R/.start-lock 2>/dev/null && break; sleep 1; done
     trap 'rmdir $R/.start-lock 2>/dev/null' EXIT
     do_mounts
-    if DEBIAN_FRONTEND=noninteractive inside apt-get -o DPkg::Lock::Timeout=600 install -y gnome-software \
+    if DEBIAN_FRONTEND=noninteractive inside apt-get -o DPkg::Lock::Timeout=600 -o Acquire::Retries=5 install -y gnome-software \
         gnome-software-plugin-flatpak flatpak bubblewrap packagekit polkitd >> $LOG 2>&1; then
-      setup_flathub; st done; log "app store installato"
+      setup_flathub; deb_handler; st done; log "app store installato"
     else st error; log "app store non installato"; fi
     rmdir $R/.start-lock 2>/dev/null
     "$0" apps </dev/null >/dev/null 2>&1 ;;
@@ -475,6 +547,7 @@ case "${1:-}" in
     start_desktop_services
     apply_theme
     setup_flathub
+    deb_handler
     if [ -f $R/ttyd.pid ] && kill -0 $(cat $R/ttyd.pid) 2>/dev/null; then appstate running; exit 0; fi
     start_terminal
     if [ -s $R/ttyd.pid ] && kill -0 $(cat $R/ttyd.pid) 2>/dev/null; then appstate running; log "avviato"; else appstate "error:ttyd"; exit 1; fi
@@ -486,7 +559,7 @@ case "${1:-}" in
     [ -x $ROOT/usr/bin/bash ] && appstate ready || appstate none
     log "fermato" ;;
   boot)   # all'avvio del tablet (gbos-ota): niente è montato né avviato, lo stato per l'app torna coerente
-    rm -f $R/ttyd.pid; rmdir $R/.start-lock 2>/dev/null
+    rm -f $R/ttyd.pid; rmdir $R/.start-lock 2>/dev/null; rm -rf $R/.op-lock
     [ -x $ROOT/usr/bin/bash ] && appstate ready || appstate none ;;
   display)   # app grafiche: dati xkb per il server X del Device helper e ponte del socket in /tmp/.X11-unix/X0
     [ -x $ROOT/usr/bin/bash ] || exit 1
@@ -495,13 +568,13 @@ case "${1:-}" in
     # Server X invisibile (Xvfb, :0) + gbos-wm (ponte verso il Device helper, LinuxWm). Ripiego: Termux:X11 (sotto).
     WM=/vendor/etc/gbos-linux/gbos-wm
     if [ -x $WM ]; then
-      [ -x $ROOT/usr/bin/Xvfb ] || DEBIAN_FRONTEND=noninteractive inside apt-get -o DPkg::Lock::Timeout=600 install -y \
+      [ -x $ROOT/usr/bin/Xvfb ] || DEBIAN_FRONTEND=noninteractive inside apt-get -o DPkg::Lock::Timeout=600 -o Acquire::Retries=5 install -y \
         --no-install-recommends xvfb libxtst6 libxdamage1 libxfixes3 xkb-data >> $LOG 2>&1
       if [ -x $ROOT/usr/bin/Xvfb ] && display_windows; then exit 0; fi
       log "finestre separate non disponibili: ripiego Termux:X11"
     fi
     [ -x $ROOT/usr/bin/socat ] && [ -d $ROOT/usr/share/X11/xkb/rules ] || \
-      DEBIAN_FRONTEND=noninteractive inside apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends socat xkb-data >> $LOG 2>&1
+      DEBIAN_FRONTEND=noninteractive inside apt-get -o DPkg::Lock::Timeout=600 -o Acquire::Retries=5 install -y --no-install-recommends socat xkb-data >> $LOG 2>&1
     if [ -n "$APPDIR" ]; then
       X=${APPDIR%/ota}/x11; mkdir -p $X
       [ -d $X/xkb/rules ] || cp -r $ROOT/usr/share/X11/xkb $X/xkb
@@ -520,7 +593,7 @@ case "${1:-}" in
     # gestore finestre: openbox, ogni finestra normale ingrandita (dialoghi no), una sola scrivania. Prende anche
     # le finestre già aperte e le ridimensiona quando cambia la finestra di Termux:X11 (matchbox non lo faceva)
     [ -x $ROOT/usr/bin/openbox ] || \
-      DEBIAN_FRONTEND=noninteractive inside apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends openbox >> $LOG 2>&1
+      DEBIAN_FRONTEND=noninteractive inside apt-get -o DPkg::Lock::Timeout=600 -o Acquire::Retries=5 install -y --no-install-recommends openbox >> $LOG 2>&1
     mkdir -p $ROOT/etc/gbos
     # giochi con finestra a dimensione fissa (non ingrandibili): a schermo intero
     sed -e 's|</applications>|<application class="*" type="normal"><maximized>true</maximized></application><application class="supertuxkart"><fullscreen>yes</fullscreen></application></applications>|' \
@@ -586,11 +659,22 @@ case "${1:-}" in
     else
       inside /usr/sbin/runuser -l $U -c "setsid $EX >/dev/null 2>&1 &"
     fi ;;
-  remove)
-    kill_inside; do_umounts; rm -rf $ROOT $R/.configured $R/token $R/ttyd.pid $R/icons
+  remove|reinstall)
+    # reinstall <archivio>: rimozione e poi installazione dallo stesso archivio già scaricato e verificato dall'app
+    if [ "$1" = reinstall ]; then [ -f "${2:-}" ] || { echo "uso: $0 reinstall <debian.tar.gz>"; exit 2; }; fi
+    oplock "$1"
+    ulog_reset; appstate removing; progress 0 remove
+    ulog "Removing Linux"
+    ulog "Stopping Linux programs"; kill_inside
+    ulog "Unmounting the Linux file systems"; do_umounts
+    sz=$(du -sm $ROOT 2>/dev/null | cut -f1)
+    ulog "Deleting Debian (${sz:-0} MB)"
+    rm -rf $ROOT $R/.configured $R/token $R/ttyd.pid $R/icons
     [ -n "$APPDIR" ] && rm -rf "$APPDIR/linux_token" "${APPDIR%/ota}/linux/catalog"
     # le app Linux spariscono dal launcher
     am broadcast --user $AUSER -n com.gbos.devicehelper/com.gbos.penstatus.LinuxApps\$Changed >/dev/null 2>&1
+    ulog "Linux removed"
+    if [ "$1" = reinstall ]; then exec "$0" install "$2" keep-log; fi
     appstate none; log "rimosso" ;;
   theme)  # tema delle app Linux come Android (Device helper: files/ota/linux_theme = dark | light)
     case "${2:-}" in dark|light) ;; *) echo "uso: $0 theme dark|light"; exit 2 ;; esac

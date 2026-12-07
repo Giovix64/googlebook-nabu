@@ -88,4 +88,5 @@
     <string name="linux_term_error">Impossible de configurer Linux</string>
     <string name="linux_term_error_desc">Vérifiez la connexion Internet et réessayez.</string>
     <string name="linux_term_retry">Réessayer</string>
+    <string name="linux_term_removing">Suppression de Linux</string>
 </resources>

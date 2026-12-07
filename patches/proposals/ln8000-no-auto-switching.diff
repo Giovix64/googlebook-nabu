@@ -1,0 +1,39 @@
+--- /tmp/claude-1000/s/843538685241/scratchpad/ln8000_charger.c.orig	2026-12-06 19:24:04.676433759 +0100
++++ work/kernel-flathub/drivers/power/supply/ln8000_charger.c	2026-12-06 19:24:04.702978120 +0100
+@@ -1534,15 +1534,14 @@
+ 
+ 		power_supply_changed(chip->psy_chg);
+ 
+-        if (chip->usb_present) {
+-            msleep(100);
+-            psy_chg_set_charging_enable(chip, true);
+-            schedule_delayed_work(&chip->charge_work, msecs_to_jiffies(0));
+-        }
+-        else {
++        /*
++         * gbos-nabu: la pompa di carica NON si accende più da sola all'inserimento. Senza un gestore PPS che regoli
++         * la tensione, con un contratto PD fisso a 9 V restava in SWITCHING e caricava la batteria senza
++         * regolazione (visto il 6/12: ~1,2 A a 4,31 V con il caricatore del PM8150B fermo). Resta in STANDBY: carica
++         * il PM8150B. La accenderà solo il futuro gestore PPS.
++         */
++        if (chip->chg_en)
+             psy_chg_set_charging_enable(chip, false);
+-            //cancel_delayed_work(&chip->charge_work);
+-        }
+ 	}
+ 
+ 	return NOTIFY_OK;
+@@ -1646,11 +1645,8 @@
+ 			return ret;
+ 		}
+ 
+-        if (info->volt_qual) {
+-            ln_info("start charging on init\n");
+-            psy_chg_set_charging_enable(info, true);
+-            schedule_delayed_work(&info->charge_work, msecs_to_jiffies(0));
+-        }
++        /* gbos-nabu: niente avvio automatico della pompa (vedi ln8000_notifier_call) */
++        psy_chg_set_charging_enable(info, false);
+ 	}
+ 
+     return 0;

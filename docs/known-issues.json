@@ -129,6 +129,38 @@
       "since": "0.4.37",
       "fixed": null,
       "workaround": "keep the volume a bit lower"
+    },
+    {
+      "id": "bluetooth-screen-off",
+      "severity": "major",
+      "area": "Bluetooth",
+      "title": "Bluetooth devices disconnect when the screen turns off (music on Bluetooth headphones stops)",
+      "since": "0.4.17",
+      "fixed": "1.0.8"
+    },
+    {
+      "id": "charging-pd-9v",
+      "severity": "major",
+      "area": "Battery",
+      "title": "Slow or stop-and-start charging with USB-C PD chargers that offer 9 V (e.g. Samsung 65 W)",
+      "since": "0.4.22",
+      "fixed": "1.0.11"
+    },
+    {
+      "id": "battery-level-fast",
+      "severity": "minor",
+      "area": "Battery",
+      "title": "Battery percentage climbs too fast while charging and reads too high near full",
+      "since": "0.4.1",
+      "fixed": "1.0.13"
+    },
+    {
+      "id": "night-light-flicker",
+      "severity": "minor",
+      "area": "Display",
+      "title": "Night Light and color filters make the screen flicker between normal and filtered colors",
+      "since": "0.4.1",
+      "fixed": "1.0.13"
     }
   ]
 }

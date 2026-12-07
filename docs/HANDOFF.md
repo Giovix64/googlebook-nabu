@@ -468,5 +468,271 @@ riprogramma il PHY. Provato con soglia 0x300 sulla UFS 3.1 di Gio: G4 Rate-A, ne
 - **Batteria:** risvegli ridotti (gbos-ota senza fork, kmsglog, torch, wifi-btm, gbos-quiet.rc), percentuale reale
   (`vendor.cros_ec.display_soc.*`). Light standby ancora attivo: da provare senza.
 - **Release tenute sul PC:** 0.4.37, 0.4.39NT, 1.0, 1.0.1, 1.0.1NT (basi degli incrementali). Il resto si rigenera.
+- **Bluetooth a schermo spento (1.0.8NT, hook `v1.0.8.sh`):** il modulo Bluetooth del desktop (`AdapterSuspend`,
+  APK BluetoothGoogle nell'apex com.android.bt) alla sospensione chiude tutti i collegamenti se
+  `bluetooth.power.suspend.disconnect_acl.enabled` (predefinito vero) -> cuffie staccate, musica ferma. Ora `false`
+  nella vendor build.prop; `hid_wake_up.enabled` di nuovo `true` (spento nella 0.4.17 per lo schermo che si
+  riaccendeva: la causa era un'altra). Lette all'accensione del Bluetooth. Provato da Gio con setprop (5/12).
+- **VPN e utente 0 (issue GitHub #9, 6/12):** GMS e Play Store girano anche nell'utente di sistema headless (0); una
+  VPN dell'utente 10 non lo copre -> in Cina il controllo aggiornamenti di Play fallisce. Correzione in
+  `gbos-ota.sh` (`vpn_user0`, ogni 5 s senza processi): quando compare un'interfaccia `tun[0-9]*`, `ndc network users
+  add <rete VPN> 10000-19999` (app dell'utente 0; uid di sistema fuori). Provato a mano con WARP: dopo il comando
+  `ip route get 1.1.1.1 uid 10226` -> `dev tun0` (prima wlan0), uid 1000 resta su wlan0. Parte automatica NON
+  provata; va nella prossima build (vendor). Risposta all'issue preparata per Gio.
+- **Linux fermo all'80% (issue GitHub, 6/12):** `inside()` usa `env -i`, che toglieva il `DEBIAN_FRONTEND` dei
+  chiamanti -> debconf in dialog, `keyboard-configuration` aspettava per sempre. Ora `DEBIAN_FRONTEND=noninteractive`
+  (+ `DEBCONF_NONINTERACTIVE_SEEN`) dentro `inside()`, preseed tastiera `us/pc105` e `dpkg --configure -a` prima di
+  apt in first_setup. Verificato sul tablet con `gbos-linux.sh run`. Il terminale dell'utente non cambia (runuser -l).
+- **Prossima build 1.0.9NT:** hook `v1.0.9.sh` (base `release/googlebook-nabu-v1.0.8`): fix VPN utente 0 + fix 80%,
+  changelog `## 1.0.9` già scritto. Non ancora compilata.
+- **Reinstalla Linux + log (1.0.9NT, 6/12):** gbos-linux `reinstall <archivio>` (rimozione + `install … keep-log`
+  dallo stesso `files/linux/debian.tar.gz`), stato `removing`, registro per l'utente `files/ota/linux_log` (`ulog`,
+  righe in inglese + una per pacchetto da APT Status-Fd, azzerato a ogni operazione). gbos-ota accetta
+  `linux_cmd=reinstall`. Settings for tablet > Linux: Reinstalla (conferma), durante installazione/rimozione fase ·
+  percentuale + barra + ultime 12 righe ogni secondo, pulsante Log a fine operazione; senza archivio: remove e poi
+  LinuxActivity(auto_setup) riscarica (pref "linux"/"reinstall").
+- **Batteria (proposta, NON in build):** `patches/proposals/qcom_smbx-typec-source-current.diff` + README con le misure
+  (con cavo scadente peggiora: VBUS 4,2 V). Ci lavora un altro utente.
+- **Carica rapida PPS (studio, NON in build, 6/12):** `patches/proposals/README-pps-charge-pump.md`: algoritmo Xiaomi
+  (`work/xiaomi-nabu-kernel/`, sparse), valori DTS nabu e piano prudente (spento di base, limiti sotto Xiaomi).
+- **Carica PD a 9 V (prova, NON in build, 6/12):** `patches/proposals/qcom_smbx-pd-9v.diff` (applicata in
+  `work/kernel-flathub`, originale in scratchpad): contratto PD >= 8,5 V -> ICL 2 A, FCC 3 A (da 1,5/1,95), solo
+  batteria 10-40 °C, ricontrollo 30 s. Prova: `work/test-hv9/vendor_boot-hv9.img` (base 1.0.10NT). Caricatore del PC
+  di Gio: PDO fissi 5/9/12/15/20 V, niente PPS; Nintendo: 5 V 1,5 A e 15 V 2,6 A.
+  **SICUREZZA (6/12):** con contratto PD fisso a 9 V l'LN8000 restava in SWITCHING (il driver lo accende a ogni
+  inserimento) e caricava senza regolazione (~1,2 A a 4,31 V, PM8150B fermo): presente anche nella 1.0.10 pubblicata.
+  Fix `patches/proposals/ln8000-no-auto-switching.diff` (pompa sempre in STANDBY finché non c'è il gestore PPS),
+  inclusa in `work/test-hv9/vendor_boot-hv9.img` (seconda versione, 19:24).
+  **USBIN_OV a 9 V:** il PM8150B andava in sovratensione (PAUSE) perché mancava USBIN_ADAPTER_ALLOW_OVERRIDE (0x1344) =
+  FORCE_9V come in Xiaomi (smblib_set_usb_pd_allowed_voltage): aggiunto in qcom_smbx-pd-9v.diff. Prova 19:38 (terza
+  immagine): caricatore PC 9 V, VBUS 8,6 V, ICL 2 A, batteria ~2,8 A a 92%, 29 °C, FV 4,40 rispettata.
+  **1.0.11NT costruita (6/12):** hook `v1.0.11.sh`, base 1.0.10, moduli `work/charge-fix/1.0.11/` via VB_DROP. Da pubblicare.
+  **Nella 1.0.12NT:** soglia temperatura del boost 9 V da 40/37 °C a 45/42 °C
+  (come Xiaomi e JEITA: NABU_HV_TEMP_MAX/RESUME in qcom_smbx), più gradino opzionale sopra 50 °C a FCC 1 A.
+- **gbos-ota (6/12, nella 1.0.12NT, hook v1.0.12.sh):** (1) l'OTA bloccava il ciclo principale per tutto il download: app
+  Linux che non si aprono (linux_cmd non letto) e impostazioni ferme; ora apply() gira in background (ota_pid,
+  request -> request.run). (2) vpn_user0() era finita DENTRO monitor(): mai definita nel ciclo, fix VPN #9 mai attivo
+  in automatico (1.0.9-1.0.10); spostata fuori.
+- **Livello batteria (analisi 6/12):** il nostro `qcom_fg` legge MSOC e lo scala come Xiaomi, ma NON carica il profilo
+  batteria (Xiaomi: `fg-gen4-batterydata-nabu-sunwoda-8720mah.dtsi` + `qcom,fg-force-load-profile`), non ha charge_full
+  (100% a carica finita), né cutoff/empty (3400/3100 mV). FV nostro 4,40 V, Xiaomi 4,45 (4,47 FFC). Log: 99% già a 4,25 V
+  -> sospetto profilo predefinito nella SRAM del FG. Da verificare sul tablet (integrità profilo).
+- **Profilo fuel gauge (6/12 sera, CONFERMATO e corretto a caldo):** dump SRAM in sola lettura (`work/fgdump/`,
+  modulo `gbos_fgdump.ko`, DMA come fg-memif.c): integrità profilo (parola 299) = 0x00, capacità nominale (271) e
+  attuale (287) = 3510 mAh -> il FG girava col profilo OTP generico, quindi il livello saliva ~2,5x troppo in fretta.
+  Patch `patches/proposals/qcom_fg-nabu-profile.diff` (+ `qcom_fg_nabu_profile.h`, i 416 byte Xiaomi): accesso SRAM
+  gen4 via DMA, caricamento come Xiaomi (RESTART_GO=0, profilo in parola 65, side-load SYS_CONFIG bit0, azzera
+  FIRST_LOG_CURRENT 471, integrità HLOS_RESTART|PROFILE_LOAD, restart FG, NOM_CAP -> ACT_BATT_CAP 287), solo su
+  `xiaomi,nabu`, parametro `gbos_fg_profile` (1), non riscrive se i primi 24 byte coincidono. Provato con
+  rmmod/insmod (modulo `work/fg-profile/qcom_fg.ko`, nessun flash): caricato in ~10 s, capacità 8688 mAh, livello
+  99% -> 87% a 4,30 V in carica; secondo insmod non ricarica. Il profilo resta nella SRAM finché la batteria resta
+  collegata (anche col driver vecchio dopo un riavvio). NB: leggere tutto `/sys/kernel/debug/regmap/0-02/registers`
+  tocca le finestre DMA senza permesso e lascia DMA_STS=0x04 (errore di log, il probe lo azzera).
+  Da fare: vedere a che % si ferma a fine carica (FV 4,40 contro 4,45-4,48 del profilo) e decidere charge_full ->
+  100%; cutoff/empty 3400/3100 mV (Xiaomi) da scrivere in SRAM; poi in build (VB_DROP qcom_fg.ko).
+- **Luce notturna che lampeggia (6/12, corretto in gbos-ota.sh, per la prossima build):** drm_hwcomposer applica la
+  matrice colore come CTM della CRTC (DSPP PCC); con i livelli che passano fra composizione GPU e overlay lo schermo
+  alternava normale/filtrato. Prova: con `service call SurfaceFlinger 1008 i32 1` (tutto in GPU) non lampeggia più.
+  `cm_check()` in gbos-ota: ogni ~2 s legge le impostazioni secure (night_display_activated, daltonizer, inversione,
+  reduce_bright_colors) e con un filtro attivo spegne gli overlay; provato a caldo. Causa vera (kernel DPU o hwc) da
+  capire più avanti. Anche: CPU info "unknown" = manca `ro.soc.model` (aggiungere SM8150 nella prossima build).
+- **Gracchio altoparlanti (6/12, indagine):** alla prima riproduzione e a volte dopo un po'; pausa/play lo toglie;
+  solo altoparlanti (non cuffie); YouTube ReVanced più spesso, YouTube di serie più a caso. Misure durante il
+  gracchio: underrun 0, AudioFlinger timestamp disc=44 invariato (jitter ±80 ms presente ma non correlato), nessun
+  messaggio cs35l41/q6/slimbus nel kernel. Ipotesi più probabile: disallineamento TDM/I2S AFE->CS35L41 all'avvio
+  dello stream (clock/PLL non agganciato), che si riallinea con il riavvio dello stream. Prossimo passo: far
+  riportare al driver lo stato PLL/errori dei CS35L41 all'avvio, eventualmente mute->unmute dopo l'aggancio; vedere
+  insieme alla PR #1 di fikriazhr (CS35L41 mixer/DSP mode, in conflitto). Uscita speaker: 48 kHz, 4096 frame.
+  Provati Soft Ramp 4 ms + Amp Gain ZC + DRE (spunto PR #1): aiuto scarso secondo Gio, tolti (tutti Off come di serie).
 - **Aperti:** crepitio altoparlanti ad alto volume, Bluetooth raramente bloccato all'avvio, cuffie/audio BT non
   provati, Light standby, Cerchia e cerca da verificare sulla ROM.
+
+---
+
+## Root facoltativo con KernelSU Next (6/12 sera) — logica pronta, NIENTE build
+
+> **REGOLA DA ORA IN POI (decisa da Gio, 6/12):** per OGNI nuova release si compila anche l'immagine root
+> (`boot-root.img`, da quel boot.img con `scripts/root/make_boot_root.py`; `kernelsu.ko` ricompilato se cambia il kernel)
+> e la si mette nel vendor (`/vendor/etc/gbos-root/boot-root.img`). L'updater (gbos-ota + Device helper), solo se
+> l'utente ha scelto il root, deve usare quell'immagine: all'attivazione e in automatico dopo ogni OTA.
+> Un boot-root vale solo per la sua versione (kernel e patch level): mai darlo per versioni diverse.
+> Post Telegram con le istruzioni: `docs/telegram-root.md` (da pubblicare solo dopo la prova sul tablet).
+> **Versione KernelSU Next = quella del manager ufficiale** (ora v3.4.2 = 33355, interfaccia 5): compilare modulo e ksuinit
+> dal TAG della release (`work/src/ksun-342`, worktree di v3.4.2; repo `work/src/ksun` NON shallow, il numero di versione
+> è 30000 + `git rev-list --count`). Col ramo principale (33760, interfaccia 6) il manager v3.4.2 dà l'errore rosso
+> "manager troppo vecchio". ksuinit con il Rust di sistema (`PATH=/usr/bin:$PATH`, edition 2024), non rust-1.82.
+> Se si passa a una nuova release di KernelSU Next: aggiornare anche `KSU_VERSION` in TabletSettingsActivity (link al
+> manager) e il post. **Prova 6/12: boot-root (modulo del ramo principale) avviato da Gio con fastboot boot ->
+> KernelSU-Next "In esecuzione, LKM (GKI2)", hook Tracepoint: il root funziona.** Immagine rifatta con v3.4.2
+> (`work/root/boot-root-1.0.12NT.img`, 21:5x), da riprovare. Device helper 2.6.6 (51): riga "KernelSU Next Manager"
+> con link alla release giusta; compilato, da installare (tablet scollegato).
+
+Richiesta di Gio: opzione nell'updater per rootare il tablet; nella prossima build anche il fix della luce notturna
+(cm_check) e il profilo della batteria (qcom_fg). Gio ha detto: preparare la logica, **non fare la build**.
+
+**Come funziona (modalità LKM di KernelSU Next, nessun kernel nuovo):**
+- `kernelsu.ko` non si carica con insmod/modules.load (usa simboli non esportati): lo carica `ksuinit` come `/init` del
+  ramdisk di **boot** (non vendor_boot: il ramdisk generico di boot viene dopo quello di vendor e il suo /init vince).
+- Catena in `boot-root.img`: `init` = ksuinit -> `init.real` = nostro pre-init (con `exec /init.google`) -> `init.google`
+  = init di Google. Kernel, header v3 e patch level identici al boot.img della release.
+- Script: `scripts/root/make_boot_root.py <boot.img> <ksuinit> <kernelsu.ko> <boot-root.img>`.
+- Prova già fatta: `work/root/boot-root-1.0.12NT.img` (dal boot della 1.0.12NT; kernel uguale, ramdisk verificato).
+  **NON ancora avviato sul tablet** (il riavvio in fastboot mi è stato bloccato dai permessi). Prova sicura, senza
+  scrivere niente: `adb reboot bootloader` poi `fastboot boot work/root/boot-root-1.0.12NT.img`; verificare
+  `adb shell ls /sys/module/kernelsu` e `dmesg | grep -i kernelsu`. Il riavvio successivo torna normale.
+
+**Compilazione (già fatta, file in `work/root/`):**
+- Sorgente `work/src/ksun` (KernelSU-Next, tag v3.4.2, commit b810f4c).
+- `kernelsu.ko` contro il kernel che gira davvero (`work/kernel-flathub` + `work/kernel-flathub-out`, release
+  `6.12.81-android16-6-g2bc1fb49dca3-ab16594713-4k`; NON `work/kernel-build`, che ha un'altra vermagic):
+  `make -C work/kernel-flathub O=work/kernel-flathub-out ARCH=arm64 LLVM=1 LLVM_IAS=1 LOCALVERSION= M=work/src/ksun/kernel
+  src=work/src/ksun/kernel CONFIG_KSU=m KBUILD_MODPOST_WARN=1 modules` (+ modules_install con INSTALL_MOD_STRIP=1),
+  PATH con rust-1.82.0, clang-r536225, hostbin. I 10 simboli "undefined" sono attesi (li risolve ksuinit).
+  Modulo non firmato: il kernel ha MODULE_SIG ma non FORCE.
+- `ksuinit`: `cd work/src/ksun/userspace/ksuinit`, RUSTUP_TOOLCHAIN=stable, target aarch64-linux-android, linker NDK
+  r27c `aarch64-linux-android26-clang`, RUSTFLAGS come nel workflow `ksuinit.yml` (crt-static + builtins).
+- Il manager è l'app ufficiale KernelSU Next Manager (firma attesa compilata nel modulo): la installa l'utente.
+
+**Updater (`scripts/update/gbos-ota.sh`, scritto, solo `sh -n`):**
+- `RB=/vendor/etc/gbos-root/boot-root.img`, `RD=/data/gbos-root` (`enabled`, `boot-stock.img`).
+- App -> `files/ota/root_cmd` = on | off; gbos-ota -> `root_status` = on | off | reboot | error | unavailable
+  (unavailable = manca boot-root.img nel vendor: l'app nasconde l'opzione).
+- on: salva il boot attuale in `boot-stock.img` e scrive `boot-root.img` su `boot<slot attuale>` (salta se uguale);
+  off: riscrive `boot-stock.img`. Vale dal riavvio successivo.
+- Dopo un OTA lo slot nuovo parte senza root: `root_boot_check` (una volta per avvio, a boot completato) con `enabled`
+  e senza `/sys/module/kernelsu` rifà "on" col boot-root del vendor nuovo (stessa versione) -> root_status "reboot".
+  Non riavvia da solo.
+- Anche: `cm_check` ora rimanda il comando 1008 se SurfaceFlinger ha cambiato PID.
+
+**Device helper 2.6.5 (versionCode 50, `TabletSettingsActivity.system()`): compilato e installato con adb sul tablet (6/12 21:40); il gruppo Root resta nascosto finché gbos-ota non scrive root_status (serve la build).** gruppo "Root" con interruttore
+"Accesso root" (scrive root_want + root_cmd), testo sui rischi (banche, Wallet), "Riavvia ora" se root_status=reboot.
+Da fare: changelog; mettere questo APK in system_ext nella build.
+
+**Per la build (prossima, es. 1.0.13NT da 1.0.12NT) — da fare:**
+1. Nell'hook, parte vendor: `install -m 755 scripts/update/gbos-ota.sh $D/bin/gbos-ota.sh` (porta cm_check + root);
+   `mkdir -p $D/etc/gbos-root` e `python3 -I scripts/root/make_boot_root.py <boot.img della NUOVA release>
+   work/root/ksuinit work/root/kernelsu.ko $D/etc/gbos-root/boot-root.img` (il boot della nuova release: se cambia
+   kernel, ricompilare kernelsu.ko); controllare l'etichetta SELinux del file (vendor_configs_file va bene: lo legge
+   gbos-ota, dominio permissivo).
+2. Batteria: `VB_DROP="+lib/modules/qcom_fg.ko=work/fg-profile/qcom_fg.ko"` (profilo Xiaomi caricato, provato a caldo).
+   Aperto: fine carica ancora da misurare (il log al 94% si è interrotto per il passaggio al PC) ->
+   decidere charge_full -> 100% e cutoff/empty 3400/3100 mV.
+3. APK Device helper nuovo in system_ext (come negli hook precedenti).
+4. Prova: attivare root dall'app, riavvio, `/sys/module/kernelsu`, manager; disattivare; poi OTA con root attivo.
+
+### Root: stato al 6/12 ~22:00 e prossimi passi
+- **Il Device helper da solo non basta:** la sezione Root compare solo se gbos-ota scrive `root_status` (≠ unavailable),
+  cioè con il `gbos-ota.sh` nuovo E `/vendor/etc/gbos-root/boot-root.img` nel vendor. Sulla 1.0.12NT installata non ci sono.
+  Quindi al post Telegram NON va allegato l'APK: basta l'aggiornamento all'ultima NT (che lo contiene).
+- **Sul tablet adesso:** Device helper 2.6.5 (installato con adb). Il 2.6.6 (link al manager) è compilato in
+  `apps/penstatus/GbosPenStatus.apk` ma NON installato (tablet scollegato); Gio ha detto di installarlo solo se il root
+  dall'app funziona già, e oggi non funziona (vedi sopra).
+- **Prova senza build proposta (non fatta, attende Gio):**
+  1. Gio prova l'immagine v3.4.2: `adb reboot bootloader && sleep 15 && fastboot boot work/root/boot-root-1.0.12NT.img`
+     -> nel manager v3.4.2 non deve più esserci l'errore rosso "manager troppo vecchio".
+  2. Poi, dalla shell di root di debug (`debug.gbos.rootshell`, tsh.py): overlay tmpfs con bind-mount del `gbos-ota.sh`
+     nuovo su `/vendor/bin/gbos-ota.sh` e di `boot-root-1.0.12NT.img` su `/vendor/etc/gbos-root/boot-root.img` (creare il
+     punto di mount nel tmpfs), riavviare il servizio `gbos_ota`, installare il Device helper 2.6.6.
+  3. Interruttore Root dall'app -> scrive davvero `boot_a` (copia del boot originale in `/data/gbos-root/boot-stock.img`).
+     Dopo il riavvio l'overlay sparisce (sezione di nuovo nascosta) ma il root resta; per toglierlo prima della build:
+     `fastboot flash boot_a release/googlebook-nabu-v1.0.12NT/boot.img` (o il boot-stock salvato).
+- **Poi la build** (vedi "Per la build" sopra) e solo dopo il post `docs/telegram-root.md`.
+
+### Root: aggiornamento 6/12 sera (prove adb) + fix aperti sul Device helper
+**Verificato sul tablet (root temporaneo via `fastboot boot`):**
+- Avviando `work/root/boot-root-1.0.12NT.img` (modulo ramo principale 33760) KernelSU-Next risulta "In esecuzione,
+  LKM (GKI2)", hook Tracepoint: il root si carica e funziona. Il manager v3.4.2 ufficiale però mostrava l'errore rosso
+  "manager troppo vecchio" perché il modulo era di un'interfaccia più nuova.
+- **Correzione fatta:** modulo + ksuinit ricompilati dal TAG v3.4.2 (worktree `work/src/ksun-342`; versione 33355 =
+  manager ufficiale). `boot-root-1.0.12NT.img` rifatto con questi. **Questa immagine v3.4.2 NON è ancora stata avviata**:
+  prima prova da fare `fastboot boot work/root/boot-root-1.0.12NT.img`, controllare che l'errore rosso sparisca.
+- **`fastboot boot` è temporaneo:** al riavvio normale il tablet riparte SENZA root (modulo non caricato, niente `su`).
+  Confermato: dopo un riavvio `su`/`resetprop` non esistono e `/sys/module/kernelsu` non c'è. Il permesso dato a "shell"
+  nel manager vale solo a modulo caricato.
+
+**resetprop / cambio ro.product.model (richiesta di Gio — test, NON per la promo):**
+- Obiettivo: mettere `ro.product.model=XPS Googlebook` (valore vero di mica) al volo per vedere come reagiscono le app.
+  È cosmetico: NON influisce sull'idoneità alla promo 5TB (quella usa la key attestation hardware, verificata lato server).
+- `ro.*` è sola lettura -> serve `resetprop` (root). **Da verificare:** KernelSU Next in modalità LKM, da solo, potrebbe
+  NON includere `resetprop`; probabilmente serve fornirlo (binario `resetprop`/busybox per aarch64, o un modulo KSU).
+  Appena il root è su: `su -c "which resetprop"`; se manca, preparare il binario in `work/root/`.
+
+**Fix aperti sul Device helper (penstatus), da fare:**
+- **versionCode/Name:** on-disk siamo a 2.6.6 (51). Sul tablet è installato il 2.6.5 (50). Il 2.6.6 NON è ancora installato
+  (Gio: installarlo solo quando il root dall'app funziona). Nella build la versione va riallineata (changelog incluso).
+- **Sezione Root nascosta senza vendor nuovo:** `system()` mostra il gruppo Root solo se legge `root_status`. Finché non
+  esce la build con `gbos-ota.sh` nuovo + `boot-root.img` nel vendor, la sezione non compare (atteso). Per provarla senza
+  build: overlay come sopra.
+- **Riga "KernelSU Next Manager":** apre la release GitHub di `KSU_VERSION` (ora v3.4.2) in TabletSettingsActivity.
+  REGOLA: quando si aggiorna la versione di KernelSU Next, aggiornare `KSU_VERSION` nell'app (link) + il post Telegram
+  + ricompilare modulo/ksuinit dallo stesso tag. Devono coincidere o il manager dà errore di versione.
+- **Da controllare quando il root è attivo via app:** che `root_status` passi correttamente da off -> reboot -> on tra un
+  riavvio e l'altro; che "Riavvia ora" compaia solo in stato reboot; che disattivando torni il boot-stock.
+
+### 1.0.13NT costruita (6/12 ~22:45, NON pubblicata) — fix batteria + Luce notturna + root
+- Comando: `VB_DROP="+lib/modules/qcom_fg.ko=work/fg-profile/qcom_fg.ko" GBOS_VER=1.0.13NT PARTS="vendor system_ext product"
+  bash scripts/release/patch_release.sh release/googlebook-nabu-v1.0.12NT googlebook-nabu-v1.0.13NT
+  scripts/release/hooks/v1.0.13.sh` (log `work/build-1.0.13NT.log`). Gio ha scelto di includere anche il root.
+- Contenuto verificato: vendor_boot con `qcom_fg.ko` del profilo (md5 2174767…); vendor con `gbos-ota.sh` = repo
+  (cm_check + root), `ro.soc.model=SM8150`, `/vendor/etc/gbos-root/boot-root.img` (vendor_configs_file) IDENTICO a
+  `work/root/boot-root-1.0.12NT.img` (boot.img della 1.0.13NT = quello della 1.0.12NT); system_ext Device helper 2.6.6.
+- Changelog `## 1.0.13` e known-issues `battery-level-fast`, `night-light-flicker` (fixed 1.0.13) aggiunti.
+- **Prima di pubblicare / dopo l'installazione:** l'immagine root v3.4.2 non è ancora stata avviata: provare l'interruttore
+  Root dall'app (riavvio, `/sys/module/kernelsu`, manager senza errore rosso), poi disattivarlo. Luce notturna: senza
+  lampeggio dopo al massimo ~2 s. Batteria: livello coerente con la tensione.
+- Pubblicazione (Gio): `FROM="release/googlebook-nabu-v1.0.12NT" bash scripts/update/publish.sh
+  release/googlebook-nabu-v1.0.13NT 1.0.13NT "nota"`.
+- Ancora aperto sulla batteria: charge_full -> 100% (il log `work/fg-profile/charge-full.log` si ferma al 94% perché il
+  tablet è passato al PC, NON perché la carica fosse finita); cutoff/empty 3400/3100 mV.
+- **PUBBLICATA da Gio alle 22:47 con la build delle 22:45** (quella è di nuovo in `release/`; la ricostruzione delle 23:00 con l'app corretta è in `work/rebuilt-1.0.13NT/`, NON usarla come base: non coincide col server). La correzione dell'app va nella 1.0.14NT. Dettagli della correzione: `inc_failed_for` (pacchetto completo al tentativo dopo)
+  solo se l'errore è "The installation failed (...)"; con la rete che cade si ritenta l'incrementale (prima ogni errore,
+  anche di rete, faceva scaricare i 2,9 GB). 
+  APK 2.6.6 installato sul tablet con adb (23:0x). Pubblicazione con incrementali fino alla stabile:
+  `FROM="release/googlebook-nabu-v1.0.12NT release/googlebook-nabu-v1.0.11NT release/googlebook-nabu-v1.0.10NT
+  release/googlebook-nabu-v1.0.10" bash scripts/update/publish.sh release/googlebook-nabu-v1.0.13NT 1.0.13NT "..."`
+
+### Incrementale 1.0.13NT fallito sul tablet di Gio (6/12 23:05)
+- Errore `DownloadStateInitializationError`: hash sorgente di `vendor_boot_a` diverso. Il vendor_boot_a del tablet è
+  stato modificato da KernelSU (ramdisk con `init`, `kernelsu.ko`, `ksu_config`: installazione diretta del manager,
+  residuo delle prove root). boot_a è originale e KernelSU non è caricato. Rimedio: rimettere
+  `release/googlebook-nabu-v1.0.12NT/vendor_boot.img` su vendor_boot_a, poi togliere `inc_failed_for` dalle prefs.
+- **Bug trovato nel root della 1.0.13NT (corretto nel repo, va nella 1.0.14NT):** con root attivo boot_<slot> ≠ originale,
+  quindi OGNI incrementale successivo falliva. Ora `apply()` rimette `boot-stock.img` prima dell'OTA e riapplica il root
+  se l'OTA fallisce; dopo un OTA riuscito ci pensa `root_boot_check` sullo slot nuovo. NB: chi attiva il root sulla
+  1.0.13NT e poi aggiorna alla 1.0.14NT avrà ancora il problema (il gbos-ota vecchio fa l'OTA): per quel passaggio
+  disattivare il root prima di aggiornare, oppure tenere conto del pacchetto completo.
+- Non usare "Installa" diretto dal manager KernelSU (modifica vendor_boot/boot e rompe gli incrementali).
+
+### 1.0.14NT costruita (7/12 10:44, NON pubblicata)
+- Base 1.0.13NT pubblicata; hook `scripts/release/hooks/v1.0.14.sh`; log `work/build-1.0.14NT.log`. Contenuto
+  verificato: gbos-ota = repo (boot originale durante l'OTA con root, `root_was`), Device helper 2.6.7 (52) con
+  l'incrementale che non passa al completo per errori di rete; boot, vendor_boot e boot-root.img invariati dalla 1.0.13NT.
+- Piano di Gio: pubblicare come NT, poi se va bene promuoverla a stabile (version.sh, es. `GBOS_VER=1.0.14
+  ... patch_release.sh release/googlebook-nabu-v1.0.14NT googlebook-nabu-v1.0.14 scripts/release/hooks/version.sh`).
+- Build non pubblicate (rebuilt-1.0.13NT, old-1.0.14NT) cancellate il 7/12. 1.0.14NT rifatta alle ~11 con lAPK che contiene la sezione 1.0.14 del changelog (schermata novità: tutte le versioni dopo quella di partenza).
+
+### 1.0.14 stabile costruita (7/12 ~11:20, NON pubblicata)
+- Dalla 1.0.14NT pubblicata con `scripts/release/hooks/v1.0.14-stable.sh`: versione 1.0.14 + Device helper 2.6.8 (53):
+  la schermata di benvenuto dopo un aggiornamento salva "seen" all'apertura (prima solo arrivando in fondo, quindi
+  tornava a ogni riavvio se chiusa prima). Changelog `## 1.0.14` aggiornato. Non provato sul tablet (scollegato).
+
+### Wi-Fi Direct / P2P (7/12 ~12:00) — FIX PROVATO A RUNTIME, DA METTERE NELLA PROSSIMA BUILD
+- Sintomo (segnalato da un developer): "nearby devices"/app del telefono sul Googlebook non va; `dumpsys wifip2p` fermo
+  in `P2pDisabledState`, log `Failed to setup interface for P2P`.
+- Causa 1: Android chiede l'interfaccia `p2p0`, che con ath10k mainline non esiste. Il wifi HAL prende il nome da
+  `wifi.direct.interface`: con `p2p-dev-wlan0` wpa_supplicant crea un wdev P2P-device su wlan0.
+- Causa 2: mac80211 rifiuta la registrazione dei frame AUTH (0xb0, P2P2/PASN) sul P2P_DEVICE (-EINVAL, visto con kprobe
+  su `cfg80211_mlme_register_mgmt`) e wpa_supplicant abbandona tutta l'interfaccia P2P. Patch:
+  `patches/proposals/mac80211-p2p-device-auth.diff` (applicata in `work/kernel-flathub`, compilata con
+  `build_flathub_kernel.sh modules`). Moduli provati: `work/p2p-fix/{mac80211,ath10k_core,ath10k_snoc}.ko` (ricaricati
+  insieme a runtime: P2P in `InactiveState`, P2P-FIND ok, pagina Wi-Fi Direct col nome del dispositivo).
+- **Per la prossima build:** vendor `build.prop` += `wifi.direct.interface=p2p-dev-wlan0`; vendor_boot con
+  `VB_DROP="+lib/modules/mac80211.ko=work/p2p-fix/mac80211.ko +lib/modules/ath10k_core.ko=work/p2p-fix/ath10k_core.ko
+  +lib/modules/ath10k_snoc.ko=work/p2p-fix/ath10k_snoc.ko"` (più il qcom_fg se la base non lo ha già). Nel ramdisk i file
+  veri sono in `lib/modules/`, la cartella con la versione ha solo link. Changelog: "Wi-Fi Direct works (needed by
+  nearby devices and phone apps on the tablet)".
+- "Trasmettere le app" (com.google.ambient.streaming): richiede servizi cross-device attivi ANCHE sul tablet (non lo
+  erano: ora il tablet compare come Googlebook nei gruppi). Lo Xiaomi 17 di Gio (Android 17, ROM cinese NexDroid) non
+  mostra "Continua l'attività → App": limite lato telefono/Google, non del tablet. Da confermare con un Pixel su Android 17.
+- Lezione build: un `make` del kernel senza RUSTC/PATH riscrive `.config` e toglie CONFIG_RUST; usare sempre
+  `build_flathub_kernel.sh` (ripristino: copiare `kernel/config_data` in `.config`).
