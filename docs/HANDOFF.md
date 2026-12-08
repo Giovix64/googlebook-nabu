@@ -736,3 +736,13 @@ Da fare: changelog; mettere questo APK in system_ext nella build.
   mostra "Continua l'attività → App": limite lato telefono/Google, non del tablet. Da confermare con un Pixel su Android 17.
 - Lezione build: un `make` del kernel senza RUSTC/PATH riscrive `.config` e toglie CONFIG_RUST; usare sempre
   `build_flathub_kernel.sh` (ripristino: copiare `kernel/config_data` in `.config`).
+
+### 1.0.15NT costruita (8/12 01:25, NON pubblicata)
+- Base 1.0.14 stabile pubblicata; hook `scripts/release/hooks/v1.0.15.sh`; log `work/build-1.0.15NT.log`; moduli in
+  `work/1.0.15-mods/` (stessa compilazione; mac80211/ath10k identici, md5, a quelli provati a runtime per il P2P).
+- Contenuto: Wi-Fi Direct (prop + mac80211), caricatori USB-A DCP a 2,2 A (`qcom_smbx.c`, NON provato su un tablet:
+  un utente lamentava carica lenta, log a 5 V senza PD, ~1 A in batteria), Device helper 2.6.9 (54), changelog 1.0.15,
+  known-issues `wifi-direct` e `usb-a-charging-slow` (fixed 1.0.15). boot.img identico alla 1.0.14.
+- Per l'utente col caricatore lento c'è anche `work/dcp-fix/vendor_boot-1.0.14-dcp2.2A.img` (solo qcom_smbx sulla 1.0.14).
+- Da provare quando il tablet torna: limite 2,2 A con caricatore USB-A (`limit_mA` nel charge log), Wi-Fi Direct dopo
+  riavvio senza setprop.

@@ -1,0 +1,33 @@
+--- a/drivers/power/supply/qcom_smbx.c
++++ b/drivers/power/supply/qcom_smbx.c
+@@ -196,6 +196,11 @@
+ #define CDP_CURRENT_UA					1500000
+ #define DCP_CURRENT_UA					1500000
+ #define CURRENT_MAX_UA					DCP_CURRENT_UA
++/*
++ * gbos-nabu: caricatori USB-A da muro (DCP, BC1.2) a 5 V: ICL 2,2 A invece di 1,5 A (quasi tutti reggono 2-2,4 A).
++ * Se il caricatore è più debole l'AICL abbassa da solo la corrente al primo calo di tensione.
++ */
++#define NABU_DCP_ICL_UA					2200000
+ 
+ /* pmi8998 registers represent current in increments of 1/40th of an amp */
+ #define CURRENT_SCALE_FACTOR				25000
+@@ -598,7 +603,7 @@
+ 		current_ua = CDP_CURRENT_UA;
+ 		break;
+ 	case POWER_SUPPLY_USB_TYPE_DCP:
+-		current_ua = chip->batt_info->constant_charge_current_max_ua;
++		current_ua = NABU_DCP_ICL_UA;
+ 		break;
+ 	case POWER_SUPPLY_USB_TYPE_SDP:
+ 	default:
+@@ -616,7 +621,8 @@
+ 				 current_ua, NABU_HV_FCC_UA);
+ 		chip->hv_boost = true;
+ 	} else {
+-		current_ua = min(current_ua, (unsigned int)SDP_CURRENT_UA);
++		current_ua = min(current_ua, charger_type == POWER_SUPPLY_USB_TYPE_DCP ?
++				 (unsigned int)NABU_DCP_ICL_UA : (unsigned int)SDP_CURRENT_UA);
+ 		nabu_set_fcc(chip, chip->hv_very_hot ? NABU_HOT_FCC_UA : NABU_BASE_FCC_UA);
+ 		if (chip->hv_boost)
+ 			dev_info(chip->dev, "gbos: 9 V charging off%s\n", chip->hv_hot ? " (temperature)" : "");

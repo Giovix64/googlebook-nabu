@@ -1,3 +1,7 @@
+## 1.0.15
+- Wi-Fi Direct works: it's needed by nearby devices and by features like using your phone's apps on the tablet (turn on Cross-device services in Settings on both devices)
+- Faster charging with USB-A wall chargers: up to 2.2 A instead of 1.5 A at 5 V (the tablet lowers it by itself if the charger can't keep up)
+- Device helper 2.6.9
 ## 1.0.14
 - System updates: if the connection drops during a small (incremental) update, the next try stays small instead of downloading the full 2.9 GB package
 - With root turned on, system updates stay small (incremental) instead of always falling back to the full package

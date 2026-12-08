@@ -161,6 +161,23 @@
       "title": "Night Light and color filters make the screen flicker between normal and filtered colors",
       "since": "0.4.1",
       "fixed": "1.0.13"
+    },
+    {
+      "id": "wifi-direct",
+      "severity": "major",
+      "area": "Wi-Fi",
+      "title": "Wi-Fi Direct does not turn on, so features that use it (nearby devices, phone apps on the tablet) can't connect",
+      "since": "0.1.3",
+      "fixed": "1.0.15"
+    },
+    {
+      "id": "usb-a-charging-slow",
+      "severity": "minor",
+      "area": "Battery",
+      "title": "Charging is slow with USB-A wall chargers (about 1 A into the battery)",
+      "since": "0.1.3",
+      "fixed": "1.0.15",
+      "workaround": "use a USB-C PD charger with a USB-C to USB-C cable"
     }
   ]
 }
