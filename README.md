@@ -34,7 +34,7 @@ Requirements: unlocked bootloader, battery above 50%, a USB cable. Nothing else 
 - **Graphics:** GPU acceleration (Turnip, Vulkan 1.3, ANGLE), 1600×2560 display at 120 or 60 Hz
 - **Input:** touch, Xiaomi Smart Pen (pressure, tilt, button shortcuts for Magic Pointer, Circle to Search, Gemini…),
   wireless pen charging, keyboard cover, auto-rotate, auto-brightness
-- **Connectivity:** Wi-Fi, Wi-Fi Direct, Bluetooth (stays connected with the screen off)
+- **Connectivity:** Wi-Fi, Wi-Fi Direct, Bluetooth (audio too; stays connected with the screen off)
 - **Sound and cameras:** four speakers in stereo, built-in microphones, front and rear cameras with autofocus
 - **Battery:** accurate battery level (Xiaomi's battery profile), fast USB-C PD charging at 9 V, faster USB-A
   charging, temperature guard
@@ -43,8 +43,8 @@ Requirements: unlocked bootloader, battery above 50%, a USB cable. Nothing else 
   and the Device helper app
 
 **Known problems:** the speakers can sometimes crackle (a quick pause/play fixes it); rarely Bluetooth stays on
-"Turning on…" after startup; cameras are ready a few seconds after startup. Wired headsets and Bluetooth audio are
-not fully tested. Full list: [`docs/known-issues.json`](docs/known-issues.json); what changed in each version:
+"Turning on…" after startup; cameras are ready a few seconds after startup. Wired headsets are not fully tested. Full list:
+[`docs/known-issues.json`](docs/known-issues.json); what changed in each version:
 [`docs/CHANGELOG-en.md`](docs/CHANGELOG-en.md).
 
 ## Building (overview)
