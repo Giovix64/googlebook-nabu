@@ -1,95 +1,116 @@
 # Googlebook OS on Xiaomi Pad 5 (nabu)
 
-Google's **Googlebook OS** (the Android 17 desktop OS, codename Aluminium) running on the **Xiaomi Pad 5**
-(nabu, Snapdragon 860 / SM8150) — on Google's own signed **GKI 6.12** kernel with **open-source drivers**:
-mainline display, touch, Wi-Fi and audio, **Turnip** (Mesa) for the Adreno 640 GPU.
+Google's **Googlebook OS** (the Android 17 desktop OS) running on the **Xiaomi Pad 5** (nabu, Snapdragon 860 /
+SM8150), on Google's **GKI 6.12** kernel with **open-source drivers**: mainline display, touch, Wi-Fi and audio,
+and **Turnip** (Mesa) for the Adreno 640 GPU. Latest version: **1.0.15**.
 
 > Experimental hobby project by **Giovix64**, made with the help of an AI assistant.
 > Not affiliated with Google, Dell or Xiaomi. Use at your own risk.
+> Googlebook OS is proprietary Google software: this repository holds the scripts and patches to build the port,
+> not prebuilt system images.
 
 **English** · [Italiano](#italiano) · [中文](#中文)
 
-## Status
+## Download and install
 
-| Works | Not yet |
-|---|---|
-| GPU acceleration (Turnip, Vulkan 1.3, ANGLE) | Automatic rotation (sensor DSP is up, sensor client missing) |
-| Display 1600×2560 @120 Hz (dual DSI) | Cameras |
-| Touch, Xiaomi Smart Pen (pressure, tilt, buttons) | Microphone / headset |
-| Pen dock detection + wireless pen charging | Speaker protection DSP (speakers run in direct mode, low volume) |
-| Wi-Fi (WCN3990) | Bluetooth audio (untested) |
-| Speakers (basic) | |
-| Keyboard cover, buttons, lid sensor | |
-| Battery gauge + safe charging (SMB5, 4.40 V cap) | |
-| "Device helper" app: pen notifications, Rotate and Flashlight quick tiles | |
-| Custom boot animation, Xiaomi Pad 5 device info | |
+**[⬇ Download (MEGA folder)](https://bit.ly/googlebookosnabufolder)** — the same link is in every
+[GitHub release](https://github.com/Giovix64/googlebook-nabu/releases/latest).
 
-## Installing
+1. In the MEGA folder, download the zip of the latest version (`googlebook-nabu-v<version>`). If it comes in two
+   parts (`part1` and `part2`), download both.
+2. Extract it (both parts into the same place): you get one folder `googlebook-nabu-v<version>`.
+3. Open **`installer.html`** from that folder in **Google Chrome** or **Microsoft Edge** and follow the steps
+   (English / Italiano / 中文). It checks the files, flashes the tablet over USB from the browser and shows the full
+   log. **Clean install** erases all data; **Update** keeps it.
 
-Download **both zip files** of the [latest release](https://github.com/Giovix64/googlebook-nabu/releases/latest)
-(part1 + part2), extract them into the same place and open **`installer.html`** from the
-`googlebook-nabu-v0.1.0` folder in Google Chrome or Microsoft Edge: a step-by-step web installer
-(English, Italiano, 中文) that verifies the files, flashes the tablet over WebUSB and shows the full
-installation log. Requirements: unlocked bootloader, battery above 50%.
+Requirements: unlocked bootloader, battery above 50%, a USB cable. Nothing else to install on the PC.
 
-You can also build the images yourself from the official Googlebook (Dell XPS, `mica`) images — see *Building*.
+**Already on Googlebook OS?** Update right from the tablet: **Device helper > System update**. Updates are small
+(incremental) whenever possible. Choose the channel there: **Stable**, **Experimental** (versions ending in `E`) or
+**Not tested** (`NT`, newest fixes first). The update screen lists what each version fixes and its known problems.
+
+## What works
+
+- **Graphics:** GPU acceleration (Turnip, Vulkan 1.3, ANGLE), 1600×2560 display at 120 or 60 Hz
+- **Input:** touch, Xiaomi Smart Pen (pressure, tilt, button shortcuts for Magic Pointer, Circle to Search, Gemini…),
+  wireless pen charging, keyboard cover, auto-rotate, auto-brightness
+- **Connectivity:** Wi-Fi, Wi-Fi Direct, Bluetooth (stays connected with the screen off)
+- **Sound and cameras:** four speakers in stereo, built-in microphones, front and rear cameras with autofocus
+- **Battery:** accurate battery level (Xiaomi's battery profile), fast USB-C PD charging at 9 V, faster USB-A
+  charging, temperature guard
+- **Linux:** Debian 13 next to Android, Linux apps in their own windows, Flathub in GNOME Software, GPU and multitouch
+- **System:** over-the-air updates with channels, optional root (KernelSU Next, off by default), Settings for tablet
+  and the Device helper app
+
+**Known problems:** the speakers can sometimes crackle (a quick pause/play fixes it); rarely Bluetooth stays on
+"Turning on…" after startup; cameras are ready a few seconds after startup. Wired headsets and Bluetooth audio are
+not fully tested. Full list: [`docs/known-issues.json`](docs/known-issues.json); what changed in each version:
+[`docs/CHANGELOG-en.md`](docs/CHANGELOG-en.md).
 
 ## Building (overview)
 
-You need a Linux PC, ~100 GB of free space and:
-
-1. the official Googlebook OS images for the Dell XPS Googlebook (`mica`): boot, init_boot, vendor_boot,
-   super partitions (system, system_ext, product, system_dlkm, vendor, vendor_dlkm);
-2. Android Cuttlefish APEXes (keymint, gatekeeper, gralloc/minigbm, composer, audio, Bluetooth);
-3. the stock Xiaomi Pad 5 firmware (HyperOS fastboot ROM) for DSP/GPU/touch/amplifier firmware;
-4. Google's Clang r536225, the Android NDK r27c and the Android SDK build tools.
-
-Then:
+You need a Linux PC with ~100 GB of free space, the official Googlebook OS images for the Dell XPS Googlebook
+(`mica`), the stock Xiaomi Pad 5 firmware (for DSP/GPU/touch/amplifier firmware), Google's Clang r536225, the
+Android NDK r27c and the SDK build tools.
 
 ```bash
-scripts/kernel/build_modules.sh      # ACK android16-6.12 + patches/kernel -> nabu modules + DTB
-scripts/gpu/build_turnip.sh          # Mesa main + patches/mesa -> Turnip for Android
-GBOS_DEBUG_PREINIT=light scripts/nabu/build_nabu.sh   # boot.img, vendor_boot.img, super.img
-scripts/release/make_release.sh      # release/googlebook-nabu-<date>/ with installer.html
+scripts/kernel/build_flathub_kernel.sh modules   # GKI android16-6.12 + patches -> nabu modules (signed) + DTB
+scripts/gpu/build_turnip.sh                       # Mesa + patches/mesa -> Turnip for Android
+scripts/nabu/build_nabu.sh                        # boot.img, vendor_boot.img, super.img
+scripts/release/make_release.sh                   # release folder with installer.html
 ```
 
-`docs/DEVLOG-it.md` is the full (Italian) development log: every problem found and how it was solved.
+New versions are built on top of the previous release with `scripts/release/patch_release.sh` and a hook in
+`scripts/release/hooks/` (one per version, with the exact command in its header), then published with
+`scripts/update/publish.sh` (signed update pointers, incremental packages).
 
 ## Repository layout
 
-- `patches/kernel/` — 42 patches on Google's ACK (commit `08dd7534bf44`): nabu drivers (panel, touch, LN8000,
-  sound card, pen dock, IDT P9418 pen charger, fuel gauge, SMB5 charger with correct PM8150B scaling),
-  display dual-DSI active-CTL backport, SLIMbus/pd-mapper/I2C fixes, device tree.
-- `patches/mesa/` — Turnip/gralloc fix for minigbm linear buffers.
-- `scripts/nabu/` — image builder, pre-init, helper services; `scripts/gpu`, `scripts/wifi`, `scripts/bt`,
-  `scripts/audio`, `scripts/pen`, `scripts/bootanim`, `scripts/wallpaper`, `scripts/release`.
-- `apps/penstatus/` — the "Device helper" system app (Java, built with plain SDK tools).
+- `patches/kernel/` — patches on Google's ACK android16-6.12: nabu drivers (panel, touch, LN8000, sound card,
+  speakers, pen dock, wireless pen charger, fuel gauge, SMB5 charger), display, SLIMbus, cameras, device tree.
+- `patches/proposals/` — newer kernel changes, one diff each: 9 V PD charging, battery profile, Wi-Fi Direct,
+  USB-A charging current.
+- `patches/mesa/`, `patches/libcamera/` — GPU and camera userspace fixes.
+- `scripts/` — image builder (`nabu/`), kernel, GPU, Wi-Fi, Bluetooth, audio, sensors, pen, Linux, root, release and
+  update tooling; `scripts/debug/gbos-charge-log.sh` records a charging log for bug reports.
+- `apps/` — the **Device helper** system app (`penstatus/`: setup, System update, Settings for tablet) and the Linux
+  windows app.
+- `docs/` — changelog, known issues, roadmap and the development logs (`DEVLOG-it.md`, `HANDOFF.md`, in Italian).
 
 ---
 
 ## Italiano
 
-**Googlebook OS** (il sistema desktop Android 17 di Google, nome in codice Aluminium) sullo **Xiaomi Pad 5**
-(nabu, Snapdragon 860), con il kernel **GKI 6.12 firmato da Google** e **driver open source**: display, touch,
-Wi-Fi e audio mainline, **Turnip** (Mesa) per la GPU Adreno 640.
-Progetto amatoriale e sperimentale di **Giovix64**, realizzato con l'aiuto di un assistente IA. Nessuna
-affiliazione con Google, Dell o Xiaomi.
+**Googlebook OS** (il sistema desktop Android 17 di Google) sullo **Xiaomi Pad 5** (nabu, Snapdragon 860), con il
+kernel **GKI 6.12** di Google e **driver open source** (display, touch, Wi-Fi e audio mainline, **Turnip** per la GPU).
+Ultima versione: **1.0.15**. Progetto amatoriale e sperimentale di **Giovix64**, realizzato con l'aiuto di un
+assistente IA. Nessuna affiliazione con Google, Dell o Xiaomi.
 
-**Installazione:** scarica **entrambi gli zip** dell'[ultima release](https://github.com/Giovix64/googlebook-nabu/releases/latest)
-(part1 + part2), estraili nello stesso posto e apri **`installer.html`** dalla cartella `googlebook-nabu-v0.1.0` con Chrome o Edge: guida passo passo (inglese, italiano,
-cinese), verifica i file e mostra il log completo dell'installazione. Requisiti: bootloader sbloccato,
-batteria oltre il 50%. Il diario di sviluppo completo è in
-`docs/DEVLOG-it.md`.
+**[⬇ Download (cartella MEGA)](https://bit.ly/googlebookosnabufolder)**
+
+1. Nella cartella MEGA scarica lo zip dell'ultima versione (`googlebook-nabu-v<versione>`); se è diviso in due parti
+   (`part1` e `part2`), scaricale entrambe.
+2. Estrailo (le due parti nello stesso posto): ottieni la cartella `googlebook-nabu-v<versione>`.
+3. Apri **`installer.html`** con **Google Chrome** o **Microsoft Edge** e segui i passi: controlla i file, installa
+   via USB dal browser e mostra il log completo. **Installazione pulita** cancella i dati, **Aggiornamento** li tiene.
+
+Requisiti: bootloader sbloccato, batteria oltre il 50%, un cavo USB. Se hai già Googlebook OS, aggiorna dal tablet:
+**Device helper > System update** (canali Stable, Experimental e Not tested).
 
 ---
 
 ## 中文
 
-将 **Googlebook OS**（Google 基于 Android 17 的桌面系统，代号 Aluminium）移植到 **小米平板 5**
-（nabu，骁龙 860），使用 **Google 签名的 GKI 6.12 内核** 和 **开源驱动**：主线显示、触控、Wi-Fi、音频驱动，
-以及用于 Adreno 640 GPU 的 **Turnip**（Mesa）。
+将 **Googlebook OS**（Google 基于 Android 17 的桌面系统）移植到 **小米平板 5**（nabu，骁龙 860），使用 Google 的
+**GKI 6.12 内核** 和 **开源驱动**（主线显示、触控、Wi-Fi、音频，GPU 使用 **Turnip**）。最新版本：**1.0.15**。
 由 **Giovix64** 开发的业余实验项目，在 AI 助手的帮助下完成。与 Google、Dell 或小米无关。
 
-**安装：** 下载[最新发布](https://github.com/Giovix64/googlebook-nabu/releases/latest)中的 **两个 zip 文件**（part1 + part2），
-解压到同一位置，然后用 Chrome 或 Edge 打开 `googlebook-nabu-v0.1.0` 文件夹中的 **`installer.html`**：按步骤操作（英语、意大利语、中文），校验文件并显示完整的安装日志。
-要求：Bootloader 已解锁，电量高于 50%。
+**[⬇ 下载（MEGA 文件夹）](https://bit.ly/googlebookosnabufolder)**
+
+1. 在 MEGA 文件夹中下载最新版本的 zip（`googlebook-nabu-v<版本>`）；如果分为两部分（`part1` 和 `part2`），请都下载。
+2. 解压（两部分解压到同一位置），得到文件夹 `googlebook-nabu-v<版本>`。
+3. 用 **Google Chrome** 或 **Microsoft Edge** 打开其中的 **`installer.html`**，按步骤操作：校验文件、通过 USB
+   刷机并显示完整日志。**全新安装** 会清除所有数据，**更新** 会保留数据。
+
+要求：Bootloader 已解锁，电量高于 50%，一根 USB 数据线。已经在使用 Googlebook OS？直接在平板上更新：
+**Device helper > 系统更新**。

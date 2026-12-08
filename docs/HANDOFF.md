@@ -746,3 +746,36 @@ Da fare: changelog; mettere questo APK in system_ext nella build.
 - Per l'utente col caricatore lento c'è anche `work/dcp-fix/vendor_boot-1.0.14-dcp2.2A.img` (solo qcom_smbx sulla 1.0.14).
 - Da provare quando il tablet torna: limite 2,2 A con caricatore USB-A (`limit_mA` nel charge log), Wi-Fi Direct dopo
   riavvio senza setprop.
+
+### Audio che gracchia (segnalato da Gio 8/12) — DA INDAGARE
+- In app Android (es. YouTube ReVanced) a volte l'audio gracchia; pausa e play rapidi lo sistemano. Ipotesi: lo stream
+  q6asm/AFE parte con periodo/buffer o frequenza sbagliati (pausa/play rifà prepare: vedi backport q6asm-dai 6.14) o
+  underrun all'avvio che non si riprende. Da raccogliere col tablet: quando succede (inizio riproduzione, dopo schermo
+  spento, cambio app), `dumpsys media.audio_flinger` (frequenza, frame count, underrun) e dmesg q6asm/q6afe/cs35l41
+  mentre gracchia e dopo pausa/play.
+- 8/12 11:20, prima cattura (1.0.15NT, root attivo): gracchia dopo minuti di speaker inattivi (YouTube, app video;
+  in Chrome più a caso). AudioFlinger pulito sia mentre gracchia sia dopo pausa/play: 48 kHz, frame 4096, underrun 0,
+  nessun write ritardato, stessa traccia e stesso thread, NESSUN standby né riaccensione degli ampli con la pausa
+  veloce (quindi il percorso HAL/q6asm/AFE non viene riaperto). dmesg muto durante il gracchio; all'avvio del video i 4
+  cs35l41 ricaricano il DSP (Protection, CAL_STATUS 1). Ipotesi principale: stato del DSP di protezione degli speaker
+  (cs35l41) dopo la riaccensione, che una pausa (silenzio) riporta a posto. File: `work/audio-crackle/` (af-crackle,
+  af-ok, mix-ok = controlli DSP1 Protection a suono buono). Prossimo: alla prossima volta che gracchia rileggere gli
+  stessi controlli (`tinymix -D 0 | grep -E 'DSP1 Protection|PCM Source'`) e confrontare; prova con cuffie/BT.
+- 8/12 11:22, seconda cattura (gracchia ~25 s dopo uno standby dell'uscita): controlli DSP1 Protection dei 4 cs35l41
+  IDENTICI a quelli col suono buono (cambiano solo heartbeat e temperatura): lo stato del DSP di protezione non spiega
+  il gracchio. AudioFlinger ancora pulito (underrun 0; traccia nuova 77 col buffer pieno, latenza 256 ms). File
+  `work/audio-crackle/mix-crackle.txt`, `af-crackle2.txt`. Prossimo: capire se il gracchio è già nei dati di Android
+  (registrazione schermo con audio interno mentre gracchia: se la registrazione gracchia è sopra l'HAL) o sotto.
+- Confronto col driver Xiaomi (techpack/audio/asoc/codecs/cs35l41, da soralis0912-dev/kernel_xiaomi_sm8150): DT degli
+  ampli identico al nostro (boost 4 A/1 uH/15 uF, asp-sdout-hiz 3); Xiaomi carica tarature per uso (TL-music.txt,
+  -voice, -voip, -misc: `cirrus,fast-switch`). Differenza grossa: Xiaomi NON iberna mai gli ampli (GLOBAL_EN a POST_PMU
+  + mailbox CSPL RESUME, PAUSE allo spegnimento, DSP sempre avviato); il driver mainline (nostro e sm8150-mainline)
+  dopo 3 s di inattività fa runtime suspend -> `cs35l41_enter_hibernate`, e alla ripresa exit_hibernate + regcache_sync
+  + init_boost. Coincide con "gracchia dopo un po' che gli speaker sono fermi". Sul tablet: power/control=auto,
+  autosuspend 3000 ms sui 4 ampli (2-0040..43). Prova a caldo: `echo on > /sys/bus/i2c/devices/2-004X/power/control`
+  (niente ibernazione, come Xiaomi); se il gracchio sparisce, fix = niente autosuspend/ibernazione (DT o driver).
+- 8/12 ~11:40: prova avviata sul tablet di Gio (power/control=on sui 4 ampli). Esito: GRACCHIA ANCORA -> l'ibernazione non c'entra; rimesso auto.
+
+### 1.0.15 stabile costruita (8/12 12:32, NON pubblicata)
+- Promozione della 1.0.15NT pubblicata (8/12 01:36) con `hooks/version.sh`, `GBOS_VER=1.0.15`; log `work/build-1.0.15.log`.
+  boot e vendor_boot identici alla 1.0.15NT; vendor con wifi.direct.interface. Caricatore USB-A 2,2 A ancora non provato.
