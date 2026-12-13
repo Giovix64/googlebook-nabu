@@ -486,6 +486,44 @@ for r in roots:
 print("\n".join("/lib/modules/" + k for k in out))
 PY
   echo "  moduli USB per il pre-init: $(wc -l < "$O/usb-modules.txt")"
+fi
+# Opzionale (GBOS_FAST_BOOT=1): riduce vendor_boot ai soli moduli necessari al primo stadio
+# (modules.load + dipendenze transitive + pre-init), eliminando ~596 .ko inutilizzati (~23 MiB).
+# I restanti moduli GKI restano comunque in system_dlkm per gki.modprobe al secondo stadio.
+if [ "${GBOS_FAST_BOOT:-0}" = 1 ]; then
+  python3 -I - "$VR/lib/modules" "${O}/usb-modules.txt" "${GBOS_DEBUG_PREINIT:-1}" <<'PY'
+import os, sys
+mdir, usb_txt, use_preinit = sys.argv[1], sys.argv[2], sys.argv[3] != "0"
+dep_path = os.path.join(mdir, "modules.dep")
+dep = {}
+for ln in open(dep_path):
+    k, _, v = ln.partition(":")
+    dep[os.path.basename(k.strip())] = [os.path.basename(x) for x in v.split()]
+keep = set()
+def add(name):
+    if name in keep: return
+    keep.add(name)
+    for d in dep.get(name, []): add(d)
+for ln in open(os.path.join(mdir, "modules.load")):
+    ln = ln.strip()
+    if ln: add(ln)
+if use_preinit and os.path.isfile(usb_txt):
+    for ln in open(usb_txt):
+        ln = ln.strip()
+        if ln: add(os.path.basename(ln))
+removed = 0
+for f in os.listdir(mdir):
+    if f.endswith(".ko") and f not in keep:
+        os.remove(os.path.join(mdir, f))
+        removed += 1
+with open(dep_path, "w") as out:
+    for k in sorted(keep):
+        deps = [f"/lib/modules/{d}" for d in dep.get(k, []) if d in keep]
+        out.write(f"/lib/modules/{k}:" + ("".join(f" {d}" for d in deps)) + "\n")
+print(f"  fast-boot: rimossi {removed} moduli inutilizzati da vendor_boot, mantenuti {len(keep)}")
+PY
+fi
+if [ "${GBOS_DEBUG_PREINIT:-1}" != 0 ]; then
   # albero in formato busybox per modprobe, in /lib/modules/$KREL: il pre-init lo CANCELLA prima
   # di passare ad Android (se lo trovasse, Android lo preferirebbe a modules.load)
   mkdir -p "$VR/lib/modules/$KREL"
@@ -493,7 +531,11 @@ PY
   cp "$T/lib/modules/$KREL"/modules.{dep,alias,symbols} "$VR/lib/modules/$KREL/" 2>/dev/null || true
 fi
 (cd "$VR" && find . | LC_ALL=C sort | cpio -o -H newc -R 0:0 --quiet | gzip -9 -n) > "$O/vendor_ramdisk.cpio.gz"
-CMDLINE="console=ttyMSM0,115200n8 earlycon loglevel=6 log_buf_len=8M deferred_probe_timeout=120 printk.devkmsg=on clk_ignore_unused pd_ignore_unused kvm-arm.mode=none firmware_class.path=/vendor/firmware androidboot.hardware=android-desktop androidboot.hardware.platform=android-desktop androidboot.boot_devices=soc@0/1d84000.ufshc androidboot.hypervisor.protected_vm.supported=false androidboot.hypervisor.vm.supported=false androidboot.load_modules_parallel=false"
+if [ "${GBOS_FAST_BOOT:-0}" = 1 ]; then
+  CMDLINE="console=ttyMSM0,115200n8 loglevel=4 log_buf_len=2M deferred_probe_timeout=15 clk_ignore_unused pd_ignore_unused kvm-arm.mode=none firmware_class.path=/vendor/firmware androidboot.hardware=android-desktop androidboot.hardware.platform=android-desktop androidboot.boot_devices=soc@0/1d84000.ufshc androidboot.hypervisor.protected_vm.supported=false androidboot.hypervisor.vm.supported=false androidboot.load_modules_parallel=true"
+else
+  CMDLINE="console=ttyMSM0,115200n8 earlycon loglevel=6 log_buf_len=8M deferred_probe_timeout=120 printk.devkmsg=on clk_ignore_unused pd_ignore_unused kvm-arm.mode=none firmware_class.path=/vendor/firmware androidboot.hardware=android-desktop androidboot.hardware.platform=android-desktop androidboot.boot_devices=soc@0/1d84000.ufshc androidboot.hypervisor.protected_vm.supported=false androidboot.hypervisor.vm.supported=false androidboot.load_modules_parallel=false"
+fi
 mkbootimg --header_version 3 --vendor_boot "$O/vendor_boot.img" \
   --vendor_ramdisk "$O/vendor_ramdisk.cpio.gz" --dtb "$K/sm8150-xiaomi-nabu.dtb" \
   --vendor_cmdline "$CMDLINE" --pagesize 4096 --base 0x0 --kernel_offset 0x8000 \
