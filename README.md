@@ -2,7 +2,7 @@
 
 Google's **Googlebook OS** (the Android 17 desktop OS) running on the **Xiaomi Pad 5** (nabu, Snapdragon 860 /
 SM8150), on Google's **GKI 6.12** kernel with **open-source drivers**: mainline display, touch, Wi-Fi and audio,
-and **Turnip** (Mesa) for the Adreno 640 GPU. Latest version: **1.0.15**.
+and **Turnip** (Mesa) for the Adreno 640 GPU. Latest version: **1.5** (stable).
 
 > Experimental hobby project by **Giovix64**, made with the help of an AI assistant.
 > Not affiliated with Google, Dell or Xiaomi. Use at your own risk.
@@ -35,15 +35,18 @@ Requirements: unlocked bootloader, battery above 50%, a USB cable. Nothing else 
 - **Input:** touch, Xiaomi Smart Pen (pressure, tilt, button shortcuts for Magic Pointer, Circle to Search, Gemini…),
   wireless pen charging, keyboard cover, auto-rotate, auto-brightness
 - **Connectivity:** Wi-Fi, Wi-Fi Direct, Bluetooth (audio too; stays connected with the screen off)
-- **Sound and cameras:** four speakers in stereo, built-in microphones, front and rear cameras with autofocus
+- **Screen cast (Miracast):** show the tablet on a TV or a Miracast adapter with the Screen cast app or its Quick
+  Settings tile (720p, sound on the TV; tested with a Samsung TV)
+- **Sound and cameras:** four speakers in stereo (no crackling since 1.0.19), built-in microphones, front and rear cameras with autofocus
 - **Battery:** accurate battery level (Xiaomi's battery profile), fast USB-C PD charging at 9 V, faster USB-A
   charging, temperature guard
 - **Linux:** Debian 13 next to Android, Linux apps in their own windows, Flathub in GNOME Software, GPU and multitouch
 - **System:** over-the-air updates with channels, optional root (KernelSU Next, off by default), Settings for tablet
   and the Device helper app
 
-**Known problems:** the speakers can sometimes crackle (a quick pause/play fixes it); rarely Bluetooth stays on
-"Turning on…" after startup; cameras are ready a few seconds after startup. Wired headsets are not fully tested. Full list:
+**Known problems:** rarely Bluetooth stays on "Turning on…" after startup; cameras are ready a few seconds after
+startup; with Screen cast, apps that block screen sharing (like Netflix) show a black picture. Wired headsets are
+not fully tested. Full list:
 [`docs/known-issues.json`](docs/known-issues.json); what changed in each version:
 [`docs/CHANGELOG-en.md`](docs/CHANGELOG-en.md).
 
@@ -83,7 +86,7 @@ New versions are built on top of the previous release with `scripts/release/patc
 
 **Googlebook OS** (il sistema desktop Android 17 di Google) sullo **Xiaomi Pad 5** (nabu, Snapdragon 860), con il
 kernel **GKI 6.12** di Google e **driver open source** (display, touch, Wi-Fi e audio mainline, **Turnip** per la GPU).
-Ultima versione: **1.0.15**. Progetto amatoriale e sperimentale di **Giovix64**, realizzato con l'aiuto di un
+Ultima versione: **1.5** (stabile), con la trasmissione dello schermo su TV (Miracast). Progetto amatoriale e sperimentale di **Giovix64**, realizzato con l'aiuto di un
 assistente IA. Nessuna affiliazione con Google, Dell o Xiaomi.
 
 **[⬇ Download (cartella MEGA)](https://bit.ly/googlebookosnabufolder)**
@@ -102,7 +105,7 @@ Requisiti: bootloader sbloccato, batteria oltre il 50%, un cavo USB. Se hai già
 ## 中文
 
 将 **Googlebook OS**（Google 基于 Android 17 的桌面系统）移植到 **小米平板 5**（nabu，骁龙 860），使用 Google 的
-**GKI 6.12 内核** 和 **开源驱动**（主线显示、触控、Wi-Fi、音频，GPU 使用 **Turnip**）。最新版本：**1.0.15**。
+**GKI 6.12 内核** 和 **开源驱动**（主线显示、触控、Wi-Fi、音频，GPU 使用 **Turnip**）。最新版本：**1.5**（稳定版），支持无线投屏到电视（Miracast）。
 由 **Giovix64** 开发的业余实验项目，在 AI 助手的帮助下完成。与 Google、Dell 或小米无关。
 
 **[⬇ 下载（MEGA 文件夹）](https://bit.ly/googlebookosnabufolder)**
