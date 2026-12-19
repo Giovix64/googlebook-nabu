@@ -1,0 +1,80 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Giovix64 <Giovix64@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 12:30:00 +0100
+Subject: [PATCH] nabu: rtc-pm8xxx, stato dell'allarme azzerato con write-1-to-clear
+
+Da dev-harsh1998/nabu-ack (2d8a953, 3029752, 67f8107 nella forma finale): PM8xxx_RTC_ALARM_CLEAR e' write-1-to-clear,
+scrivere 0 lasciava lo stato agganciato e la sospensione successiva si risvegliava subito. Azzeramento nel gestore,
+alla disattivazione, in set_alarm dopo la nuova ora e all'avvio prima di registrare l'interrupt.
+---
+--- a/drivers/rtc/rtc-pm8xxx.c
++++ b/drivers/rtc/rtc-pm8xxx.c
+@@ -306,6 +306,16 @@
+ 	if (rc)
+ 		return rc;
+ 
++	/*
++	 * gbos-nabu (da dev-harsh1998/nabu-ack): PM8xxx_RTC_ALARM_CLEAR e' write-1-to-clear. Si azzera uno stato rimasto
++	 * agganciato da un allarme precedente DOPO aver scritto la nuova ora. regmap_write_bits forza la scrittura anche
++	 * se il bit si legge gia' a 1.
++	 */
++	rc = regmap_write_bits(rtc_dd->regmap, regs->alarm_ctrl2,
++			       PM8xxx_RTC_ALARM_CLEAR, PM8xxx_RTC_ALARM_CLEAR);
++	if (rc)
++		return rc;
++
+ 	if (alarm->enabled) {
+ 		rc = regmap_update_bits(rtc_dd->regmap, regs->alarm_ctrl,
+ 					regs->alarm_en, regs->alarm_en);
+@@ -365,12 +375,18 @@
+ 	if (rc)
+ 		return rc;
+ 
+-	/* Clear alarm register */
++	/* Clear alarm register and the alarm clear strobe (write-1-to-clear) */
+ 	if (!enable) {
+ 		rc = regmap_bulk_write(rtc_dd->regmap, regs->alarm_rw, value,
+ 				       sizeof(value));
+ 		if (rc)
+ 			return rc;
++
++		rc = regmap_write_bits(rtc_dd->regmap, regs->alarm_ctrl2,
++				       PM8xxx_RTC_ALARM_CLEAR,
++				       PM8xxx_RTC_ALARM_CLEAR);
++		if (rc)
++			return rc;
+ 	}
+ 
+ 	return 0;
+@@ -398,9 +414,12 @@
+ 	if (rc)
+ 		return IRQ_NONE;
+ 
+-	/* Clear alarm status */
+-	rc = regmap_update_bits(rtc_dd->regmap, regs->alarm_ctrl2,
+-				PM8xxx_RTC_ALARM_CLEAR, 0);
++	/*
++	 * Clear alarm status. gbos-nabu: PM8xxx_RTC_ALARM_CLEAR is write-1-to-clear; writing 0 (as before) left the
++	 * status latched and the next suspend took an immediate RTC alarm wakeup.
++	 */
++	rc = regmap_write_bits(rtc_dd->regmap, regs->alarm_ctrl2,
++			       PM8xxx_RTC_ALARM_CLEAR, PM8xxx_RTC_ALARM_CLEAR);
+ 	if (rc)
+ 		return IRQ_NONE;
+ 
+@@ -521,6 +540,15 @@
+ 	rtc_dd->rtc->ops = &pm8xxx_rtc_ops;
+ 	rtc_dd->rtc->range_max = U32_MAX;
+ 
++	/*
++	 * gbos-nabu: the bootloader or a previous boot can leave the PMIC alarm enabled and latched: disable it and clear
++	 * the strobe before the alarm IRQ becomes a wakeup source (Android re-arms its alarms at boot).
++	 */
++	regmap_update_bits(rtc_dd->regmap, rtc_dd->regs->alarm_ctrl,
++			   rtc_dd->regs->alarm_en, 0);
++	regmap_write_bits(rtc_dd->regmap, rtc_dd->regs->alarm_ctrl2,
++			  PM8xxx_RTC_ALARM_CLEAR, PM8xxx_RTC_ALARM_CLEAR);
++
+ 	rc = devm_request_any_context_irq(&pdev->dev, rtc_dd->alarm_irq,
+ 					  pm8xxx_alarm_trigger,
+ 					  IRQF_TRIGGER_RISING,

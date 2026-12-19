@@ -1,0 +1,107 @@
+From: Giovix64
+Subject: [PATCH] nabu: q6asm-dai: posizione di riproduzione dentro il periodo
+
+Il DSP segnala l'avanzamento della riproduzione solo a fine periodo (WRITE_DONE): la posizione restava ferma per
+un periodo intero e poi saltava. Dalla 1.0.19 (ro.hardware.audio.tinyalsa.period_size_multiplier=4, contro il
+crepitio) il periodo è di 4096 campioni = 85 ms: i timestamp che Android dà alle app (AudioTrack.getTimestamp:
+posizione + ora della lettura) sbagliavano fino a ±43 ms a dente di sega (misurato il 19/12: std 24,6 ms;
+AudioFlinger "Timestamp stats" jitter -85/+86 ms, 220 discontinuità). I lettori video (TikTok) correggono di
+continuo l'audio: suono "doppio"/eco e ticchettio. Ora tra due WRITE_DONE la posizione avanza col tempo trascorso,
+sempre meno di un periodo (non supera mai la segnalazione successiva, resta monotona); ferma in pausa/stop fino al
+WRITE_DONE successivo. Parametro pointer_interpolate (0 = comportamento di prima) per il confronto a caldo.
+---
+--- a/sound/soc/qcom/qdsp6/q6asm-dai.c
++++ b/sound/soc/qcom/qdsp6/q6asm-dai.c
+@@ -73,6 +73,9 @@
+ 	uint32_t initial_samples_drop;
+ 	uint32_t trailing_samples_drop;
+ 	bool notify_on_drain;
++	/* playback: time of the last WRITE_DONE, for the position inside the period */
++	u64 period_done_ns;
++	bool pos_running;
+ };
+ 
+ struct q6asm_dai_data {
+@@ -190,6 +193,8 @@
+ 		break;
+ 	case ASM_CLIENT_EVENT_DATA_WRITE_DONE: {
+ 		prtd->pcm_irq_pos += prtd->pcm_count;
++		WRITE_ONCE(prtd->period_done_ns,
++			   READ_ONCE(prtd->pos_running) ? ktime_get_ns() : 0);
+ 		snd_pcm_period_elapsed(substream);
+ 		if (prtd->state == Q6ASM_STREAM_RUNNING)
+ 			q6asm_write_async(prtd->audio_client, prtd->stream_id,
+@@ -315,20 +320,26 @@
+ 	struct snd_pcm_runtime *runtime = substream->runtime;
+ 	struct q6asm_dai_rtd *prtd = runtime->private_data;
+ 
++	/* the position moves inside a period again only after the next WRITE_DONE */
++	WRITE_ONCE(prtd->period_done_ns, 0);
++
+ 	switch (cmd) {
+ 	case SNDRV_PCM_TRIGGER_START:
+ 	case SNDRV_PCM_TRIGGER_RESUME:
+ 	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
++		WRITE_ONCE(prtd->pos_running, true);
+ 		ret = q6asm_run_nowait(prtd->audio_client, prtd->stream_id,
+ 				       0, 0, 0);
+ 		break;
+ 	case SNDRV_PCM_TRIGGER_STOP:
++		WRITE_ONCE(prtd->pos_running, false);
+ 		prtd->state = Q6ASM_STREAM_STOPPED;
+ 		ret = q6asm_cmd_nowait(prtd->audio_client, prtd->stream_id,
+ 				       CMD_EOS);
+ 		break;
+ 	case SNDRV_PCM_TRIGGER_SUSPEND:
+ 	case SNDRV_PCM_TRIGGER_PAUSE_PUSH:
++		WRITE_ONCE(prtd->pos_running, false);
+ 		ret = q6asm_cmd_nowait(prtd->audio_client, prtd->stream_id,
+ 				       CMD_PAUSE);
+ 		break;
+@@ -463,17 +474,45 @@
+ 	return 0;
+ }
+ 
++/*
++ * The DSP reports playback progress once per period (WRITE_DONE), so the position used to stand still for a
++ * whole period and then jump. With long periods (Android's ro.hardware.audio.tinyalsa.period_size_multiplier,
++ * 4096 frames = 85 ms on nabu) the timestamps Android gives to apps (position + time of the query) went wrong by
++ * up to a period, and video players kept correcting their audio. Between two WRITE_DONE the position now moves
++ * with the time elapsed since the last one, always less than one period, so it never passes the next report.
++ */
++static bool pointer_interpolate = true;
++module_param(pointer_interpolate, bool, 0644);
++MODULE_PARM_DESC(pointer_interpolate, "Playback position moves inside a period with the elapsed time (0 = only at period ends)");
++
+ static snd_pcm_uframes_t q6asm_dai_pointer(struct snd_soc_component *component,
+ 					   struct snd_pcm_substream *substream)
+ {
+ 
+ 	struct snd_pcm_runtime *runtime = substream->runtime;
+ 	struct q6asm_dai_rtd *prtd = runtime->private_data;
++	snd_pcm_uframes_t pos, period, in;
++	u64 done, elapsed;
+ 
+ 	if (prtd->pcm_irq_pos >= prtd->pcm_size)
+ 		prtd->pcm_irq_pos = 0;
+ 
+-	return bytes_to_frames(runtime, (prtd->pcm_irq_pos));
++	pos = bytes_to_frames(runtime, (prtd->pcm_irq_pos));
++
++	if (substream->stream != SNDRV_PCM_STREAM_PLAYBACK || !pointer_interpolate ||
++	    !READ_ONCE(prtd->pos_running))
++		return pos;
++	done = READ_ONCE(prtd->period_done_ns);
++	if (!done)
++		return pos;
++
++	elapsed = ktime_get_ns() - done;
++	period = bytes_to_frames(runtime, prtd->pcm_count);
++	in = div_u64(elapsed * runtime->rate, NSEC_PER_SEC);
++	if (in >= period)
++		in = period - 1;
++
++	return (pos + in) % runtime->buffer_size;
+ }
+ 
+ static int q6asm_dai_hw_params(struct snd_soc_component *component,

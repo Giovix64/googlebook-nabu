@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Giovix64 <Giovix64@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 10:15:00 +0100
+Subject: [PATCH] nabu: wm_adsp, taratura Xiaomi per ogni amplificatore
+
+Xiaomi ha una taratura della protezione degli altoparlanti per ogni CS35L41 (cirrus/BL-|BR-|TL-|TR-
+cs35l41-dsp1-spk-prot.bin). Senza ACPI non c'e' system_name e il mainline dava a tutti e 4 la generica
+cirrus/cs35l41-dsp1-spk-prot.bin (= quella BR). Prima della generica si cerca cirrus/<prefisso ASoC>-<nome>.bin.
+---
+--- a/sound/soc/codecs/wm_adsp.c
++++ b/sound/soc/codecs/wm_adsp.c
+@@ -786,6 +786,42 @@
+ }
+ 
+ static const char *cirrus_dir = "cirrus/";
++/*
++ * gbos-nabu: Xiaomi ships one speaker-protection tuning per amplifier, named after the ASoC prefix in front of the
++ * generic name (cirrus/BL-cs35l41-dsp1-spk-prot.bin, TL-..., ...). Without ACPI there is no system_name, so the
++ * mainline lookup gives every amplifier the generic cirrus/cs35l41-dsp1-spk-prot.bin (Xiaomi's BR tuning).
++ */
++static void wm_adsp_request_prefixed_coeff(struct wm_adsp *dsp,
++					   const struct firmware **firmware,
++					   char **filename, const char *prefix)
++{
++	const char *fwf = dsp->fwf_name ? dsp->fwf_name : dsp->cs_dsp.name;
++	char *tail, *s;
++
++	tail = kasprintf(GFP_KERNEL, "%s-%s-%s.bin", dsp->part, fwf, wm_adsp_fw[dsp->fw].file);
++	if (!tail)
++		return;
++	for (s = tail; *s; s++) {
++		if (isalnum(*s))
++			*s = tolower(*s);
++		else if (*s != '.')
++			*s = '-';
++	}
++	*filename = kasprintf(GFP_KERNEL, "%s%s-%s", cirrus_dir, prefix, tail);
++	kfree(tail);
++	if (!*filename)
++		return;
++
++	if (firmware_request_nowarn(firmware, *filename, dsp->cs_dsp.dev)) {
++		adsp_dbg(dsp, "Failed to request '%s'\n", *filename);
++		kfree(*filename);
++		*filename = NULL;
++		*firmware = NULL;
++	} else {
++		adsp_info(dsp, "Using per-amplifier tuning '%s'\n", *filename);
++	}
++}
++
+ static int wm_adsp_request_firmware_files(struct wm_adsp *dsp,
+ 					  const struct firmware **wmfw_firmware,
+ 					  char **wmfw_filename,
+@@ -852,8 +888,12 @@
+ 	ret = wm_adsp_request_firmware_file(dsp, wmfw_firmware, wmfw_filename,
+ 					    cirrus_dir, NULL, NULL, "wmfw");
+ 	if (!ret || dsp->wmfw_optional) {
+-		wm_adsp_request_firmware_file(dsp, coeff_firmware, coeff_filename,
+-					      cirrus_dir, NULL, NULL, "bin");
++		if (asoc_component_prefix)
++			wm_adsp_request_prefixed_coeff(dsp, coeff_firmware, coeff_filename,
++						       asoc_component_prefix);
++		if (!*coeff_firmware)
++			wm_adsp_request_firmware_file(dsp, coeff_firmware, coeff_filename,
++						      cirrus_dir, NULL, NULL, "bin");
+ 		return 0;
+ 	}
+ 

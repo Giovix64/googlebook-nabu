@@ -1,0 +1,19 @@
+# 1.5.3: HAL audio con lo shim gbos_audiopos (scripts/audio/audiopos): posizione di riproduzione letta da ALSA
+# (prima "frame ricevuti, adesso": salti di 85 ms, eco/suono doppio nelle app video) e niente scarto di blocchi
+# da 85 ms quando l'HAL resta indietro (ticchettio). Stesso servizio dell'APEX com.android.hardware.audio
+# (etc/android.hardware.audio.service-aidl.example.rc) con in piu' LD_PRELOAD; "override" vale in entrambi
+# gli ordini di lettura. LD_PRELOAD funziona solo con "allow init hal_audio_default noatsecure" (vendor_sepolicy.cil):
+# senza, il kernel marca il processo AT_SECURE e il linker ignora la variabile (l'audio resta come prima).
+service vendor.audio-hal-aidl /apex/com.android.hardware.audio/bin/hw/android.hardware.audio.service-aidl.example
+    override
+    class hal
+    user audioserver
+    # media gid needed for /dev/fm (radio) and for /data/misc/media (tee)
+    group audio camera drmrpc inet media mediadrm net_bt net_bt_admin net_bw_acct wakelock context_hub
+    capabilities BLOCK_SUSPEND SYS_NICE
+    # setting RLIMIT_RTPRIO allows binder RT priority inheritance
+    rlimit rtprio 10 10
+    ioprio rt 4
+    task_profiles ProcessCapacityHigh HighPerformance
+    setenv LD_PRELOAD /system_ext/lib64/libgbos_audiopos.so
+    onrestart restart audioserver

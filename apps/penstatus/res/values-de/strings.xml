@@ -89,4 +89,17 @@
     <string name="linux_term_error_desc">Prüfe die Internetverbindung und versuche es erneut.</string>
     <string name="linux_term_retry">Erneut versuchen</string>
     <string name="linux_term_removing">Linux wird entfernt</string>
+    <string name="linux_term_new_tab">Neuer Tab</string>
+    <string name="linux_term_close_tab">Tab schließen</string>
+    <string name="linux_term_tab">Terminal %1$d</string>
+    <string name="linux_term_select">Auswählen</string>
+    <string name="linux_term_copy">Kopieren</string>
+    <string name="linux_term_paste">Einfügen</string>
+    <string name="linux_term_copied">Kopiert</string>
+    <string name="linux_term_nothing_selected">Nichts ausgewählt</string>
+    <string name="linux_term_select_hint">Zum Auswählen über den Text ziehen, dann auf Kopieren tippen</string>
+    <string name="linux_term_max_tabs">Höchstens 8 Tabs</string>
+    <string name="linux_term_from_file">Aus Datei installieren</string>
+    <string name="linux_term_copying">Linux-Datei wird kopiert</string>
+    <string name="linux_term_checking_file">Datei wird geprüft…</string>
 </resources>

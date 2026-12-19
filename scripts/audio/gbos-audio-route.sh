@@ -19,6 +19,8 @@ wait_card() {
   done
 }
 if [ "$1" = watch ]; then
+  # schermo acceso? (letto senza processi; se il file manca si considera acceso)
+  scr_on() { _s=; read -r _s < /sys/class/drm/card0-DSI-1/dpms 2>/dev/null; [ "$_s" != Off ]; }
   # NIENTE riavvio dell'ADSP a ogni avvio (era nella 0.4.17): se il codec WCD9340 ha già cominciato ad accendersi,
   # fermare l'ADSP risveglia SoundWire, il cui clock si comanda via SLIMbus; SLIMbus è proprio in riavvio
   # ("HW wakeup attempt during SSR") e la scrittura resta appesa tenendo il lock globale dei clock del kernel:
@@ -52,7 +54,8 @@ if [ "$1" = watch ]; then
       done
       restarted=$((restarted + 1)); echo "gbos-audio: scheda assente, riavvio ADSP ($restarted)" >&2
     fi
-    sleep 5; t=$((t + 5))
+    # 1.0.16: dopo i primi 10 minuti, a schermo spento ogni 30 s (grep + tinymix a ogni giro)
+    if [ $t -lt 600 ] || scr_on; then sleep 5; t=$((t + 5)); else sleep 30; t=$((t + 30)); fi
   done
 fi
 
@@ -98,12 +101,14 @@ mic_on
 # Dopo un riavvio dell'ADSP il codec WCD934x non riapre le porte di cattura (driver senza gestione del riavvio):
 # altoparlanti sì, microfono muto fino al prossimo avvio. Settings for tablet > Microphone lo dice a richiesta.
 [ "$(getprop debug.gbos.mic)" = restart ] || setprop debug.gbos.mic ok
-# Volume (impostato dopo aver scelto la modalità, DSP o diretta): digitale 0 dB (817, passi da 0,125 dB) e
-# analogico 10 dB (0..20), livello provato sul tablet.
+# Volume (impostato dopo aver scelto la modalità, DSP o diretta). 1.0.19: digitale 847 (+3,75 dB, passi da 0,125 dB
+# sopra 817 = 0 dB) e analogico 18 (18,5 dB, come Xiaomi), i valori indicati da Harshit Jain (nabu-ack) per non
+# crepitare: prima 817 / 10. Il volume massimo resta come prima perche' la curva degli altoparlanti di Android ora si
+# ferma a -8,5 dB (default_volume_tables.xml in vendor, 1.0.19): il clipping ad alto volume spariva solo cosi'.
 set_volume() {
   for a in BR TR BL TL; do
-    set_ctl "$a Digital PCM Volume" 817
-    set_ctl "$a Analog PCM Volume" 10
+    set_ctl "$a Digital PCM Volume" 847
+    set_ctl "$a Analog PCM Volume" 18
   done
 }
 

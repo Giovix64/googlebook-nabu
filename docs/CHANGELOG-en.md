@@ -1,3 +1,42 @@
+## 1.5.3NT
+- Fixed the echo, doubled sound and ticking in video apps (like TikTok and Instagram). Android was told the wrong playback position (in jumps of 85 ms, without the audio buffer), so apps kept correcting the audio and video sync; now the position comes from the sound card and is accurate to a few milliseconds
+- Fixed short gaps in the sound when the system was busy: the audio service threw away 85 ms of sound to catch up, now it plays it
+## 1.5.2
+- The pen reconnecting really no longer turns the screen on (1.5.1 still did): connecting a Bluetooth pen, keyboard or mouse no longer wakes the tablet. They stay connected while the screen is off, as before
+- Fixed a rare restart while the tablet was going to sleep
+- Device helper 2.6.15
+## 1.5.1
+- Fixed the battery running out and the tablet getting warm in a bag or case when the pen is nearby: the pen reconnecting no longer turns the screen on
+- Speakers: protection against battery voltage drops, like Xiaomi's. At maximum volume the tablet no longer turns off by itself, and with a low battery the sound gets a little quieter on loud bass instead of distorting
+- Linux: the download now resumes after a dropped connection instead of failing
+- Linux: new "Install from a file" in Terminal, to install Linux without internet (Linux offline file, on GitHub and in the download folder)
+- Device helper 2.6.14
+## 1.5
+- New: Screen cast (Miracast). Show your tablet on a TV or a Miracast adapter: open Screen cast (or its tile in Quick Settings), turn on Screen Mirroring on the TV and tap it in the list. The picture is sent in HD (720p) and the sound plays on the TV instead of the tablet
+- Wi-Fi Direct no longer drops your home Wi-Fi when it connects to another device: it now uses its own connection
+- This stable release also brings everything from 1.0.17, 1.0.18 and 1.0.19 (details below): no more speaker crackling or distortion, no more turning off by itself while asleep, faster charging at 9 V, Terminal tabs with copy and paste, and the right date and time right after turning on
+- Device helper 2.6.13
+## 1.0.19
+- Speakers: no more crackling. Short, high-pitched sounds (like the charging sound) made the sound card stop and restart many times a second; now the audio buffer is big enough and playback is clean
+- Speakers: no more distortion at high volume. The amplifiers now use Xiaomi's gain settings and the maximum volume is set just below the point where the sound started to clip
+- Fixed: the tablet could turn off or restart by itself, especially with the screen off. The audio chip could flood the system with interrupts while going to sleep, and the sensor processor kept crashing when the tablet went to sleep in the middle of its startup
+- The tablet no longer wakes up right away after going to sleep because of an old alarm left by the clock
+- Wi-Fi: the information about nearby channels is now read correctly during every scan (before, it was mixed up)
+- Device helper 2.6.12
+## 1.0.18
+- Faster charging with USB-C PD chargers at 9 V: up to about 16 W into the battery instead of 11 W with a 27 W (9 V / 3 A) charger, never drawing more than the charger offers
+- Fixed: on some startups the sound system was slow to start (about 3 minutes) and then the microphones stayed off until the next restart. Now the audio processor starts first and is restarted right away if it gets stuck
+## 1.0.17
+- Terminal: tabs (tap + for a new one), a key bar with Esc, Tab, Ctrl, arrows and quick Ctrl+C / Ctrl+D / Ctrl+L / Ctrl+Z, and text selection with Copy and Paste. With a keyboard: Ctrl+Shift+T / W for tabs, Ctrl+Tab to switch, Ctrl+Shift+C / V to copy and paste
+- Fixed: each time the Terminal was reopened, the old Linux shell kept running in the background
+- Speakers sound better: each of the 4 speakers now uses its own speaker protection tuning from Xiaomi (before, all four used the bottom-right one)
+- Date and time are right as soon as the tablet turns on, even offline or with automatic time off: the tablet's clock now works (before, after every restart the date went back to the day the system was built until it got the time from the internet)
+- Device helper 2.6.11
+## 1.0.16
+- Fixed: Instagram (and other apps that show videos the same way) closed by itself when playing some videos, like Full HD reels and stories
+- Better battery life with the screen off: the system's background helpers check much less often while the screen is off, and the kernel log no longer writes to storage every few seconds
+- Deep sleep is back on by default: Light standby (Settings for tablet > Power mode) is now off, so the tablet really sleeps with the screen off. If your tablet restarts by itself with the screen off, turn Light standby back on
+- Device helper 2.6.10
 ## 1.0.15
 - Wi-Fi Direct works: it's needed by nearby devices and by features like using your phone's apps on the tablet (turn on Cross-device services in Settings on both devices)
 - Faster charging with USB-A wall chargers: up to 2.2 A instead of 1.5 A at 5 V (the tablet lowers it by itself if the charger can't keep up)

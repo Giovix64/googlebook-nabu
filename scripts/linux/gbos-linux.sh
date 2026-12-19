@@ -12,6 +12,8 @@
 #   gbos-linux.sh remove                    ferma e cancella Debian (e i file dell'utente Linux)
 #   gbos-linux.sh run <comando…>            esegue un comando come root dentro Debian (contenitore avviato)
 #   gbos-linux.sh status                    stato: assente / installato / avviato
+#   GBOS_LINUX_R=<cartella> gbos-linux.sh build-offline <base.tar.gz> <uscita.tar.gz>
+#                                           archivio completo per l'installazione senza rete (pacchetti già dentro)
 #
 # Stato per l'app (files/ota/ del Device helper, utente 10): linux_status (none, installing, ready, running, error:…)
 # e linux_token (credenziali del terminale, lette solo dall'app).
@@ -20,7 +22,7 @@ set -u
 # e dumpsys (DNS del Wi-Fi mai letti -> apt fermo sulle reti che bloccano i DNS pubblici)
 export PATH=/system/bin:/system/xbin:/vendor/bin:/vendor/xbin
 umask 022   # file leggibili dall'utente droid (la shell di init usa 077)
-R=/data/gbos-linux
+R=${GBOS_LINUX_R:-/data/gbos-linux}   # altra cartella solo per build-offline
 ROOT=$R/debian
 LOG=$R/gbos-linux.log
 U=droid
@@ -240,6 +242,10 @@ apt_p() {
   return $(cat $R/.aptrc 2>/dev/null || echo 1)
 }
 
+# pacchetti della configurazione iniziale (anche nell'archivio completo per l'installazione senza rete)
+BASE_PKGS="sudo locales bash-completion ca-certificates less nano procps curl socat xkb-data \
+  openbox mesa-vulkan-drivers libgl1-mesa-dri librsvg2-bin dbus pulseaudio libasound2-plugins \
+  xvfb libxtst6 libxdamage1 libxfixes3 xserver-xorg-core xserver-xorg-video-dummy xserver-xorg-input-evdev"
 base_ok() {
   for b in usr/bin/sudo usr/bin/socat usr/share/X11/xkb/rules/evdev usr/bin/openbox usr/bin/rsvg-convert; do
     [ -e $ROOT/$b ] || return 1
@@ -266,16 +272,19 @@ first_setup() {   # una sola volta dopo l'installazione: utente, gruppi di Andro
   grep -q nabu-linux $ROOT/etc/hosts || echo "127.0.1.1 nabu-linux" >> $ROOT/etc/hosts
   write_dns   # DNS del Wi-Fi di adesso (all'installazione la rete può essere arrivata dopo i montaggi)
   progress 15 update
-  ulog "Updating the package lists"
   # tastiera senza domande; e pacchetti lasciati a metà da un tentativo bloccato (apt rifiuta finché non sono configurati)
   printf 'keyboard-configuration keyboard-configuration/layoutcode string us\nkeyboard-configuration keyboard-configuration/modelcode string pc105\n' | \
     inside debconf-set-selections >> $LOG 2>&1
   inside dpkg --configure -a >> $LOG 2>&1
-  inside apt-get -o Acquire::Retries=5 update >> $LOG 2>&1 &&
-  apt_p 20 90 base install -y --no-install-recommends \
-    sudo locales bash-completion ca-certificates less nano procps curl socat xkb-data \
-    openbox mesa-vulkan-drivers libgl1-mesa-dri librsvg2-bin dbus pulseaudio libasound2-plugins \
-    xvfb libxtst6 libxdamage1 libxfixes3 xserver-xorg-core xserver-xorg-video-dummy xserver-xorg-input-evdev || return 1
+  if [ -f $ROOT/etc/gbos-linux-offline ] && base_ok; then
+    # archivio completo (installazione senza rete): pacchetti già dentro, niente download
+    log "archivio completo: pacchetti già presenti"; ulog "All packages are already included"; progress 90 base
+  else
+    ulog "Updating the package lists"
+    # shellcheck disable=SC2086
+    inside apt-get -o Acquire::Retries=5 update >> $LOG 2>&1 &&
+    apt_p 20 90 base install -y --no-install-recommends $BASE_PKGS || return 1
+  fi
   # app grafiche: Xvfb + gbos-wm (finestre separate), openbox (ripiego Termux:X11), GPU con zink su Turnip,
   # rsvg-convert per le icone del launcher
   # apt può finire "bene" anche senza rete (indici mancanti): configurazione completa solo con i programmi presenti
@@ -485,7 +494,9 @@ start_terminal() {
   T=$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')
   echo "$T" > $R/token; chmod 600 $R/token
   if [ -d "$APPDIR" ]; then echo "$T" > "$APPDIR/linux_token.tmp" && mv "$APPDIR/linux_token.tmp" "$APPDIR/linux_token"; fi
-  inside /usr/local/bin/ttyd -i 127.0.0.1 -p $PORT -c "$U:$T" -W -t fontSize=15 -t 'fontFamily="Roboto Mono, monospace"' \
+  # -s 9: alla chiusura di una scheda (WebSocket chiuso) ttyd manda SIGKILL a runuser; con SIGHUP (predefinito)
+  # runuser -l lo ignorava e runuser + bash restavano vivi per sempre (una shell in più a ogni scheda o riapertura)
+  inside /usr/local/bin/ttyd -i 127.0.0.1 -p $PORT -c "$U:$T" -W -s 9 -t fontSize=15 -t 'fontFamily="Roboto Mono, monospace"' \
     -t 'theme={"background":"#1f1f1f","foreground":"#e3e3e3","cursor":"#a8c7fa"}' \
     /usr/sbin/runuser -l $U >> $LOG 2>&1 &
   sleep 1
@@ -685,6 +696,36 @@ case "${1:-}" in
     [ -d $ROOT/etc ] && write_dns ;;
   run)
     shift; do_mounts; inside "$@" ;;
+  build-offline)
+    # archivio completo per l'installazione senza rete: base + pacchetti della configurazione iniziale, senza
+    # utente, cache di apt, indici e machine-id (li crea il tablet che lo installa). Solo in una cartella di prova.
+    [ -f "${2:-}" ] && [ -n "${3:-}" ] || { echo "uso: GBOS_LINUX_R=<cartella> $0 build-offline <base.tar.gz> <uscita.tar.gz>"; exit 2; }
+    [ "$R" != /data/gbos-linux ] || { echo "serve GBOS_LINUX_R=<cartella di prova>: il Linux installato non va toccato"; exit 2; }
+    oplock build-offline
+    do_umounts; grep -q " $ROOT" /proc/mounts && { echo "qualcosa è ancora montato in $ROOT: non cancello"; exit 1; }; rm -rf $ROOT; mkdir -p $ROOT
+    echo "== estraggo $2"; tar -xzf "$2" -C $ROOT || exit 1
+    do_mounts; write_dns
+    for g in "aid_inet:3003" "aid_net_raw:3004"; do grep -q "^${g%%:*}:" $ROOT/etc/group || echo "${g%%:*}:x:${g##*:}:" >> $ROOT/etc/group; done
+    inside usermod -a -G aid_inet,aid_net_raw root 2>/dev/null
+    echo 'APT::Sandbox::User "root";' > $ROOT/etc/apt/apt.conf.d/99gbos-sandbox
+    printf 'keyboard-configuration keyboard-configuration/layoutcode string us\nkeyboard-configuration keyboard-configuration/modelcode string pc105\n' | inside debconf-set-selections
+    echo "== apt: pacchetti di base"
+    # shellcheck disable=SC2086
+    inside apt-get -o Acquire::Retries=5 update && inside apt-get -o Acquire::Retries=5 install -y --no-install-recommends $BASE_PKGS \
+      || { kill_inside; do_umounts; echo "apt non riuscito"; exit 1; }
+    base_ok || { kill_inside; do_umounts; echo "pacchetti di base mancanti"; exit 1; }
+    inside apt-get clean
+    kill_inside; do_umounts
+    grep -q " $ROOT" /proc/mounts && { echo "qualcosa è ancora montato in $ROOT"; exit 1; }
+    rm -rf $ROOT/var/lib/apt/lists/* $ROOT/var/cache/apt/*.bin $ROOT/root/.bash_history $ROOT/var/log/apt/* $ROOT/etc/resolv.conf
+    : > $ROOT/etc/machine-id; rm -f $ROOT/var/lib/dbus/machine-id
+    date -u +%Y%m%d > $ROOT/etc/gbos-linux-offline
+    echo "== comprimo in $3"
+    # tar di Debian (proprietari numerici, link e permessi esatti) e gzip di Android (la base LXC non ha gzip)
+    rm -f "$3"
+    { chroot $ROOT /usr/bin/tar --numeric-owner --one-file-system -cf - -C / . || echo fail > "$3.err"; } | gzip -6 > "$3"
+    [ ! -f "$3.err" ] && gzip -t "$3" || { rm -f "$3" "$3.err"; echo "tar non riuscito"; exit 1; }
+    grep -q " $ROOT" /proc/mounts && { echo "qualcosa è ancora montato in $ROOT: non cancello"; exit 1; }; rm -rf $ROOT; ls -l "$3" ;;
   status)
     if [ -f $R/ttyd.pid ] && kill -0 $(cat $R/ttyd.pid) 2>/dev/null; then echo running
     elif [ -x $ROOT/usr/bin/bash ]; then echo ready; else echo none; fi ;;

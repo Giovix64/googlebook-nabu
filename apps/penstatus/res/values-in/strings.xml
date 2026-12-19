@@ -92,4 +92,7 @@
     <string name="account_needs_internet">Sambungkan ke internet dulu untuk masuk.</string>
     <string name="power_balanced_desc">Cepat saat dibutuhkan, hemat saat diam. Direkomendasikan.</string>
     <string name="updates_title">Pembaruan dan privasi</string>
+    <string name="linux_term_from_file">Pasang dari file</string>
+    <string name="linux_term_copying">Menyalin file Linux</string>
+    <string name="linux_term_checking_file">Memeriksa file…</string>
 </resources>

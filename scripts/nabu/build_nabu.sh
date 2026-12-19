@@ -83,6 +83,7 @@ assert i > 0 and d.count(b"\0vkms\0") == 1, "stringa vkms non trovata una sola v
 d[i + 1:i + 6] = b"msm\0\0"          # il backend "dumb" di vkms ora risponde al driver DRM "msm"
 open(p, "wb").write(d); print("  minigbm: vkms -> msm (dumb buffer)")
 EOF
+python3 -I "$ROOT/scripts/gpu/patch_minigbm_yv12.py" "$V/lib64/libminigbm_gralloc.so"   # video 1080p con Turnip
 cat > "$V/etc/init/allocator.minigbm.rc" <<'EOF'
 service vendor.graphics.allocator /vendor/bin/hw/android.hardware.graphics.allocator-service.minigbm
     disabled

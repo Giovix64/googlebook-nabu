@@ -47,3 +47,6 @@ CONFIG_VIDEO_OV13B10=m
 CONFIG_VIDEO_OV8856=m
 CONFIG_VIDEO_CN3927=m
 CONFIG_USB_DUMMY_HCD=m
+# Orologio (RTC del PM8150): rtc-pm8xxx legge lo scostamento dalla SDAM (nvmem); senza questo driver resta in
+# attesa per sempre, niente /dev/rtc0 e a ogni avvio Android riparte dalla data della build
+CONFIG_NVMEM_SPMI_SDAM=m

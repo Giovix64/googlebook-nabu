@@ -1,10 +1,114 @@
 # Handoff — Googlebook OS su Xiaomi Pad 5 (nabu)
 
-Stato aggiornato al **3 dicembre 2026, sera**. Questo file è il punto di partenza per riprendere il lavoro.
+Stato aggiornato al **13 dicembre 2026, pomeriggio (14:00)**. Questo file è il punto di partenza per riprendere il lavoro.
 Il diario tecnico delle sessioni precedenti è in `docs/HANDOFF-storia.md`. Le sezioni §1 e §2 qui sotto
 contengono anche stato e passi storici: per ripartire usare questa nota, non i vecchi comandi di pubblicazione.
 
-## Ultimo stato — 0.5NT
+## Ultimo stato — 13/12: 1.0.19NT sul tablet, verso la 1.5 stabile con Miracast
+
+- **Canali:** ultima stabile **1.0.16**. Sul tablet di Gio è installata la **1.0.19NT** (dettagli nella sezione
+  "1.0.19NT (13/12)" in fondo). Comando di pubblicazione NT dato a Gio; non è confermato che l'abbia lanciato
+  (controllare `channels/untested.json` sul server o chiedere):
+  ```
+  FROM="release/googlebook-nabu-v1.0.18NT release/googlebook-nabu-v1.0.17NT release/googlebook-nabu-v1.0.16 release/googlebook-nabu-v1.0.16NT release/googlebook-nabu-v1.0.15 release/googlebook-nabu-v1.0.15NT" DRY_RUN=1 bash scripts/update/publish.sh release/googlebook-nabu-v1.0.19NT 1.0.19NT "..."
+  ```
+- **1.0.19NT verificata dal vivo (13/12):** versione, `period_size_multiplier=4`, guadagni 847/18 sui 4 ampli, curve
+  volume, fastrpc `gbos_quiesce=Y`/2500, 0 errori chan info, ADSP su con 0 riavvii, gbos_sensors/gbos_ssc/hexagonrpcd
+  attivi, Device helper 2.6.12. Gio: crepitio sparito.
+  **Manca la prova della sospensione**: col cavo USB attaccato il tablet non si sospende (suspend_stats success 0).
+  Gio deve staccare il cavo, schermo spento ~10 min, poi controllare: kmsg "fastrpc: gbos: hexagonrpcd fermato",
+  `/sys/power/suspend_stats`, niente "USER-PD DOG" a ripetizione né tempesta IRQ wcd934x, rotazione dopo lo standby.
+- **1.5 stabile** = 1.0.19NT + Trasmissione schermo (Miracast, sezione in fondo). Decisione di Gio: 1.5 con
+  Miracast ("al massimo ce lo ricompiliamo sopra"). Prima: prova di sospensione ok + prova Miracast con uno schermo
+  vero. Poi:
+  ```
+  bash apps/cast/build.sh
+  GBOS_VER=1.5 PARTS="vendor system_ext product" bash scripts/release/patch_release.sh release/googlebook-nabu-v1.0.19NT googlebook-nabu-v1.5 scripts/release/hooks/v1.5.sh
+  FROM="release/googlebook-nabu-v1.0.19NT release/googlebook-nabu-v1.0.18NT release/googlebook-nabu-v1.0.17NT release/googlebook-nabu-v1.0.16 release/googlebook-nabu-v1.0.15" DRY_RUN=1 bash scripts/update/publish.sh release/googlebook-nabu-v1.5 1.5 "..."
+  ```
+  Ancora da fare per la 1.5: sezione `## 1.5` nel changelog (per una stabile consolidare le voci dalla 1.0.16:
+  1.0.17–1.0.19 + Miracast), Device helper ricompilato con il changelog nuovo (versionCode 58) e installato
+  dall'hook, known-issues (#14 Miracast).
+- **Miracast, prova con la TV di Gio (Samsung LED40, 13/12 pomeriggio):** tre problemi trovati, corretti:
+  1. TV invisibile senza elemento WFD (`wifi_display=1`): il gbos-ota.sh installato è vecchio, acceso a mano.
+  2. Il gruppo Wi-Fi Direct finiva su **wlan0** (`p2p_no_group_iface=1` nell'overlay, pensato per chi ha `p2p0`):
+     Android riconnetteva il Wi-Fi di casa sopra e la formazione falliva. Con `0` il gruppo va su `p2p-wlan0-0`
+     (provato: collegato alla TV a 5180 MHz, IP 192.168.12.128, Wi-Fi di casa intatto). Messo in gbos-ota.sh
+     (wfd_apply) e nell'hook v1.5 (overlay vendor). A caldo si perde quando il P2P si reinizializza.
+  3. La TV (`User-Agent: SEC-WDH/UNVD`) risponde a M3 con il CSeq di M1: l'app ignorava la risposta, niente M4,
+     dopo 15 s la TV chiudeva. Corretto in WfdSession (risposta con CSeq sconosciuto = richiesta più vecchia).
+     Capacità della TV: CBP 3.1 e CHP 4.2, CEA 0x3f (fino a 1080p30), LPCM 44,1/48 kHz + AAC.
+  4. Prova 13:56: la TV chiudeva subito dopo M2. Causa vera di 3 e 4: mandavamo M3 appena ricevuta la risposta a M1,
+     prima di aver risposto all'M2 della TV. Ora M3 parte solo dopo M1+M2 (o 1 s dopo M1 se M2 non arriva).
+  5. Prova 14:01: negoziazione RTSP completa M1–M7 (TV accetta 1280×720p30 CBP + AAC, SETUP client_port 19000, PLAY),
+     poi l'encoder AVC rifiuta configure() (IllegalArgumentException: probabilmente CBP/livello 3.1 sul software
+     c2.android.avc.encoder) e la chiusura mandava TEARDOWN dal thread principale = crash (NetworkOnMainThreadException).
+     Ora: 4 configurazioni sempre più semplici con encoder nuovo ogni volta (log "video encoder ... step N"),
+     WfdSession.stop() in un thread.
+  6. **FUNZIONA (14:05, Gio):** immagine sulla TV. Restavano ritardo (margine PTS 200 -> 100 ms, KEY_LATENCY 1,
+     buffer audio 100 ms; Gio non ha dato un giudizio dopo) e audio sia su tablet sia su TV: da app utente
+     createAudioRecordSink rifiutato ("needs MODIFY_AUDIO_ROUTING") -> cattura semplice. Come app di sistema nella
+     1.5 (privapp MODIFY_AUDIO_ROUTING) l'audio dovrebbe andare solo alla TV: **DA VERIFICARE sulla 1.5**.
+  - La TV a volte non viene trovata: dopo un fallimento esce da Screen Mirroring; inoltre a caldo P2P_FLUSH +
+    P2P_FIND da wpa_cli l'ha fatta ricomparire subito (script scratchpad p2preset.sh). Se succede spesso anche con
+    la 1.5, far fare all'app un ciclo stopPeerDiscovery/discoverPeers più deciso.
+- **1.5 COSTRUITA (13/12 14:13, exit 0, contenuto verificato: versione, overlay, gbos-ota.sh, GbosCast + privapp, DH 2.6.13; Gio pubblica con FROM 1.0.16 + NT 1.0.15–1.0.19):** log `work/build-1.5.log`, hook v1.5.sh (Cast + privapp + gbos-ota.sh +
+  overlay p2p_no_group_iface=0 + Device helper 2.6.13), changelog `## 1.5`, known-issues `screen-cast` fixed 1.5. L'app scrive ogni messaggio
+  RTSP nel logcat (`grep "GbosCast wfd"`). La TV dopo un fallimento esce da Screen Mirroring e smette di farsi
+  trovare: va riaperta (Source → Screen Mirroring). Da sistemare: la scheda di sinistra dell'app viene tagliata in
+  basso nella finestra non massimizzata; messaggio "Connection lost: …" non tradotto.
+- **Miracast, prima del 13/12 pomeriggio:** app `apps/cast` (com.gbos.cast) scritta, compilata, protocollo verificato sul PC. Sul tablet di Gio è installata via adb
+  come app utente (`adb install`), senza permessi privilegiati: prima di provare la 1.5 toglierla con
+  `adb uninstall com.gbos.cast`, altrimenti la copia in /data copre quella di sistema. Il gbos-ota.sh sul tablet è
+  quello vecchio (senza `wfd`): per provare prima della 1.5 l'elemento WFD va acceso a mano dalla shell root
+  (`wpa_cli -p /data/vendor/wifi/wpa/sockets -i wlan0 WFD_SUBELEM_SET 0 000600101c440032` e `SET wifi_display 1`,
+  dopo aver aperto l'app).
+- **Penna, causa VERA (14/12 sera):** il file idc non bastava (21 ricollegamenti in 29 min, schermo acceso ogni volta).
+  logcat: "Waking up ... reason=WAKE_REASON_WAKE_MOTION, details=android.policy:BLUETOOTH_DEVICE_CONNECTED": Android
+  accende lo schermo a ogni collegamento HID Bluetooth (bluetooth.power.suspend.hid_wake_up.enabled=true dalla 1.0.8);
+  la penna si ricollega 3-6 s dopo ogni spegnimento dello schermo. Fix: hid_wake_up=false (hook v1.5.1NT aggiornato,
+  setprop già fatto sul tablet: vale dopo aver spento e riacceso il Bluetooth, fino al riavvio). La 1.5.1NT costruita
+  alle 19:02 non lo aveva: RICOSTRUITA alle 19:23 col fix (verificata: hid_wake_up=false, idc, gbos-linux, DH 2.6.14, cs35l41). Gio ha rimesso la vendor_boot originale 1.5 (VPBR spento) e aggiornerà via OTA alla 1.5.1NT.
+- **1.5.1NT COSTRUITA (14/12 19:02, exit 0, verificata):** da 1.5 con `hooks/v1.5.1NT.sh` (idc penna in vendor/usr/idc
+  con etichetta vendor_idc_file, gbos-linux.sh offline, vendor_boot con cs35l41 VPBR 0076, Device helper 2.6.14 col
+  changelog 1.5.1). boot.img uguale alla 1.5. Log `work/build-1.5.1NT.log`. Da pubblicare (Gio) sul canale untested con
+  FROM=release/googlebook-nabu-v1.5. Zip Linux offline: `release/googlebook-linux-offline-20261214.zip` (da MEGA/GitHub).
+- **14/12 sera (1.5 sul tablet di Gio), segnalazione Cuya (Telegram) + tablet scarico e caldo in custodia:**
+  - Penna nella custodia (staccata, accesa): nel log dell'avvio precedente (`/data/vendor/gbos-kmsg/kmsg-00085-*`)
+    150 ricollegamenti Bluetooth della penna e 154 accensioni dello schermo (~60 s ciascuna; poi ~123 s sveglio col
+    wakelock `gbos_bt_link`). Correzione: `scripts/pen/idc/Vendor_1915_Product_4d81.idc` (`device.internal = 1`: la penna
+    non accende più lo schermo). In prova sul tablet in `/data/system/devices/idc/` (vale al prossimo collegamento della
+    penna; verificare con `dumpsys input` che risulti non esterna). Da mettere in vendor/usr/idc nel prossimo hook.
+    Possibile seguito: non tenere il wakelock gbos_bt_link per la penna.
+  - Spegnimento al volume massimo + distorsione "da cassetta" col tempo (Cuya, confermato da Gio): sui 4 ampli VPBR
+    (protezione dal calo di tensione batteria) SPENTA: PWR_CTRL3=0x01000010 (bit 12 = VPBR_EN a 0), VPBR_CFG=0x02aa1905
+    (valore di reset); Xiaomi mixer_paths: "VPBR Config" 33575688 = 0x02005308. Boost 4 A di picco x 4 ampli.
+    Patch `patches/kernel/0076-...VPBR...` (solo su xiaomi,nabu, scritta in cache), moduli in `work/vpbr-fix/`
+    (CRC verificati con lib e wm-adsp della 1.5), vendor_boot di prova `work/vpbr-fix/vendor_boot-1.5-vpbr.img`
+    (1.5 + snd-soc-cs35l41.ko e -i2c.ko). DA PROVARE da Gio. Altre differenze con Xiaomi: Digital PCM Volume 817
+    (noi 847 da Harshit, +3,75 dB), DRE on (noi off).
+  - Download grandi: sul tablet di Gio 718 MB in 300 s (2,4 MB/s) senza interruzioni -> rete di Cuya. Device helper
+    2.6.14: download di Linux che riprende (Range, fino a 8 tentativi di fila senza progressi).
+  - **Linux offline (14/12):** `gbos-linux.sh build-offline` (con GBOS_LINUX_R=cartella di prova, costruito sul tablet)
+    + `scripts/linux/make-linux-offline.sh` -> `release/googlebook-linux-offline-20261214.tar` (325 MB: linux.json
+    firmato + debian.tar.gz completo, base 0.5.1 + BASE_PKGS, marcatore /etc/gbos-linux-offline). first_setup salta
+    apt se c'è il marcatore e base_ok. Prova d'installazione in cartella separata: ok in 12 s senza rete.
+    Device helper 2.6.14 (NON installato sul tablet): pulsante "Installa da file" nel Terminale (stati none/error),
+    legge il tar, verifica firma/dimensione/SHA-256. SERVE la nuova gbos-linux.sh (vendor): va in una 1.5.1.
+    Non provato il pulsante nell'app (sul tablet di Gio Linux è installato). Copia su tablet: /data/local/tmp/gbl-offline.tar.gz.
+  - Fotocamera di bassa qualità: limite noto (niente elaborazione Xiaomi).
+- **In sospeso con Gio:**
+  - Pulizia PC FATTA (13/12 sera, ~61 GB): tenuti release 1.0.16, 1.0.17NT, 1.0.18NT, 1.0.19NT, 1.5 (basi FROM), work/ota/1.5,
+    zip 1.0.19NT e 1.5 (cancellare quando sono su MEGA). /data/local/tmp del tablet svuotata. Server pulito (13/12): restano updates/1.5, 1.0.16, channels, latest.json, linux (~58 GB liberati).
+  - GitHub (risposte solo col suo OK): #12 crepitio risolto in 1.0.19 (correggere anche quanto detto prima sui
+    guadagni Xiaomi), #16 microfono (fix 1.0.18, aspetta il segnalatore), #11 tastiera BT (l'utente è passato a
+    crDroid), #15 carica (migliorata in 1.0.18), #14 Miracast (app in arrivo con la 1.5). PR #1–5 di fikriazhr (30/11)
+    ancora da rivedere.
+  - Telegram, utente "i": "brightness issue" non chiaro; proposta di risposta che chiede video e dettagli.
+- **Niente committato** da diversi giorni: molti file modificati e nuovi (apps/cast, patch kernel 0069–0075, hook
+  1.0.16–1.0.19 e 1.5, script). Commit solo quando Gio lo chiede.
+
+## Stato al 3/12 — 0.5NT (storico)
 
 - **ROM 0.5NT pronta in locale**, da base `release/googlebook-nabu-v0.4.39NT`. Cartella `release/googlebook-nabu-v0.5NT/`
   con `manifest.json` e `SHA256SUMS`; ZIP `release/googlebook-nabu-v0.5NT-part1.zip` (1,8 GB) e
@@ -775,7 +879,279 @@ Da fare: changelog; mettere questo APK in system_ext nella build.
   autosuspend 3000 ms sui 4 ampli (2-0040..43). Prova a caldo: `echo on > /sys/bus/i2c/devices/2-004X/power/control`
   (niente ibernazione, come Xiaomi); se il gracchio sparisce, fix = niente autosuspend/ibernazione (DT o driver).
 - 8/12 ~11:40: prova avviata sul tablet di Gio (power/control=on sui 4 ampli). Esito: GRACCHIA ANCORA -> l'ibernazione non c'entra; rimesso auto.
+- 10/12: ampli a posto (Digital PCM Volume 817 = 0 dB come Xiaomi/crDroid PR #2, noise gate spenti). Causa probabile:
+  il nostro q6asm-dai (6.12) accoda al DSP UN periodo alla volta e il successivo solo alla risposta WRITE_DONE, senza
+  guardare appl_ptr: un ritardo nella risposta = DSP senza dati = gracchio (upstream: "jitter noise"). Mainline 6.19
+  (Srinivas Kandagatla, 11/2025): e386c2cf3df2 "schedule all available frames to avoid dsp under-runs",
+  44432315444c "use q6asm_get_hw_pointer" + correzioni 2026 (stato, close, reset posizioni al prepare). Backport
+  completo di q6asm.c/q6asm-dai.c/q6asm.h adattato al 6.12 in `patches/proposals/q6asm-mainline-underruns.diff`
+  (tenuta la 0066; NON il vincolo dei periodi a 480 frame). Moduli in work/q6asm-fix/, vendor_boot di prova
+  `work/q6asm-fix/vendor_boot-1.0.16-q6asm.img` (1.0.16 + solo q6asm.ko e q6asm-dai.ko). Da provare da Gio.
+  Esito (Gio, 10/12): gracchia ancora spesso, la vendor_boot originale sembrava anche meglio -> scartato (sorgenti
+  q6asm in work/kernel-flathub riportati all'originale).
+- 10/12, DSP di protezione: debugfs `asoc/Xiaomi Pad 5/cs35l41.2-004X/DSP1/bin_file_name` = `cirrus/cs35l41-dsp1-spk-prot.bin`
+  per TUTTI e 4 gli ampli: senza ACPI niente system_name, quindi il mainline non trova le tarature Xiaomi per ampli
+  (`cirrus/BL-|BR-|TL-|TR-cs35l41-dsp1-spk-prot.bin`, ~500 byte diversi l'una dall'altra) e usa la generica, che è
+  identica a quella BR: BL, TL e TR girano con la taratura sbagliata. Patch `patches/kernel/0069`
+  (wm_adsp cerca prima `cirrus/<prefisso>-<nome>.bin`), modulo `work/wmadsp-fix/snd-soc-wm-adsp.ko`, vendor_boot di prova
+  `work/wmadsp-fix/vendor_boot-1.0.16-wmadsp.img` (1.0.16 originale + solo snd-soc-wm-adsp.ko). Da provare da Gio.
 
 ### 1.0.15 stabile costruita (8/12 12:32, NON pubblicata)
 - Promozione della 1.0.15NT pubblicata (8/12 01:36) con `hooks/version.sh`, `GBOS_VER=1.0.15`; log `work/build-1.0.15.log`.
   boot e vendor_boot identici alla 1.0.15NT; vendor con wifi.direct.interface. Caricatore USB-A 2,2 A ancora non provato.
+
+## 1.0.16NT (8/12): crash di Instagram e batteria a schermo spento — costruita, da pubblicare e provare
+- **Instagram (video VP9 1080p in TextureView) va in abort nel RenderThread** ("Invalid GrBackendTexture", skia
+  "Could not create EGL image 0x300c"). minigbm (Cuttlefish, prebuilt) per YV12 allineava la larghezza a 32 e poi
+  a 64 pixel: Y 1088, piani colore 544 byte; Turnip (fd6_layout.c, pitch dei piani R8 multiplo di 64) rifiuta l'import.
+  Fix: `scripts/gpu/patch_minigbm_yv12.py` (allineamento a 128 pixel, 2 istruzioni in drv_dumb_bo_create_ex),
+  anche in build_nabu.sh. NON riavviare a caldo l'allocator (`ctl.restart vendor.graphics.allocator`): la seconda
+  volta il tablet si è spento.
+- **Batteria a schermo spento** (misurato 8/12 su 1.0.15): 0 sospensioni (Light standby = wakelock sempre tenuto),
+  ~600 processi/min dagli script gbos, ~50 avvisi SELinux/s, kmsglog con sync ogni 5 s. Fix 1.0.16: gli script
+  leggono /sys/class/drm/card0-DSI-1/dpms e a schermo spento rallentano; kmsglog senza "avc: denied" e sync 30/120 s.
+  Nota: i bind mount degli script da /dev (tmpfs nosuid) non partono da init (exit 127, niente transizione
+  SELinux su nosuid): si provano solo con una build.
+- **Da fare:** misurare il consumo a schermo spento con la 1.0.16 (scarica in % all'ora, cavo staccato); poi provare
+  Light standby spento (patch display 0065 già presente) per vedere se s2idle riavvia ancora: è il risparmio grosso.
+- **Light standby spento di default (1.0.16NT, ricostruita 8/12):** gbos-ota tiene il wakelock solo se
+  files/ota/light_standby = 1; l'interruttore in Settings for tablet è spento se il file manca (testo: "attivalo solo
+  se il tablet si riavvia"). known-issues: niente voce sui riavvii in sospensione (Gio: risolti da tempo con le correzioni del display). Nota del vecchio
+  commento: s2idle su questo tablet arrivava solo agli stati superficiali -> misurare quanto si risparmia davvero.
+- **1.0.16 stabile (8/12 14:17):** la 1.0.16NT con versione 1.0.16 (hook `v1.0.16-stable.sh`), boot e vendor_boot
+  identici. Gio: la sospensione profonda non provoca più riavvii.
+
+## 1.0.17NT (10/12): terminale, taratura altoparlanti, orologio — base 1.0.16 stabile
+- **Terminale** (GitHub #10, sessione a parte): schede, barra dei tasti, selezione + Copia/Incolla, scorciatoie;
+  gbos-linux.sh avvia ttyd con -s 9. Device helper 2.6.11. Scorciatoie da tastiera fisica non provate.
+- **Audio:** patches/kernel/0069 (wm_adsp, taratura Xiaomi per ognuno dei 4 cs35l41). Gio: "si sente meglio", ma il
+  gracchio resta (Gio stanco di indagarlo, rimandato). known-issues `speaker-crackle-high-volume` riscritto:
+  gracchia soprattutto alla ripresa dopo un po' di silenzio, rimedio pausa/play. Prova q6asm mainline scartata.
+- **Orologio:** l'RTC del PM8150 non si registrava mai (rtc-pm8xxx in deferred probe: aspetta la cella nvmem
+  `rtc-offset` della SDAM, driver CONFIG_NVMEM_SPMI_SDAM non compilato). Niente /dev/rtc0: a ogni avvio Android
+  partiva dalla data della build (30/11) finché non arrivava l'ora di rete. Fix: `CONFIG_NVMEM_SPMI_SDAM=m` in
+  nabu_gki.fragment, `nvmem_qcom-spmi-sdam.ko` nel primo stadio (modules.load prima di rtc-pm8xxx, modules.dep
+  anche nella cartella con la versione) e patches/kernel/0070 (rtc-pm8xxx: ora fuori 2026..2040 = -EINVAL). Provato
+  a caldo sul tablet di Gio con insmod (senza la 0070): /dev/rtc0 ok, ma lo scostamento nella SDAM era a caso e
+  hctosys ha portato l'orologio al 2072 (Linux ha perso per un attimo la rete: errore DNS in GNOME Software);
+  rimesso a posto con `cmd alarm set-time`, che scrive anche lo scostamento: sul tablet di Gio ora è valido.
+- known-issues: `clock-reset-after-restart` (fixed 1.0.17). Hook `scripts/release/hooks/v1.0.17.sh` (comando con
+  VB_DROP nell'intestazione), moduli in `work/rtc-fix/`, log `work/build-1.0.17NT.log`.
+- **Da provare dopo il flash/OTA:** `ls /dev/rtc0`, dmesg "rtc-pm8xxx ... registered as rtc0", data giusta subito
+  dopo un riavvio senza rete; debugfs `asoc/Xiaomi Pad 5/cs35l41.2-004X/DSP1/bin_file_name` = `cirrus/<BL|BR|TL|TR>-...`.
+- FreeNotes (ai.note...freenote): crash "EGL create context failed" (EGL_BAD_CONTEXT sul contesto condiviso, thread
+  GLT_Compute) visto solo subito dopo la chiusura della pubblicità a schermo intero; senza rete (niente pubblicità)
+  l'editor si apre. Con debug.hwui.renderer=skiavk crasha uguale, quindi non è HWUI su GL: nessuna correzione nella
+  ROM. 1.0.17NT pubblicata senza modifiche per questo.
+
+## 12/12: carica 9 V più veloce, gracchio e microfono (indagine)
+- **Carica 9 V (issue #15):** qcom_smbx con ICL = min(3 A, corrente del contratto PD) e FCC 4 A
+  (`work/charge-fix/1.0.18/`: qcom_smbx.ko + diff; sorgente già modificato in work/kernel-flathub). Prova sul tablet di
+  Gio (vendor_boot `work/test-9v4a/vendor_boot-1.0.17NT-9v4a.img`, ancora flashata): caricatore PC 9 V/3 A, ~3,85 A
+  in batteria (~15,7 W, prima 11,4), 47->59% in 15 min, batteria 24->31 °C. Da mettere nella prossima build.
+- **Gracchio altoparlanti:** c'è anche con tinyplay diretto sul PCM 0 (senza HAL; Gio lo sente) e peggiora con
+  PCM Source = ASP (senza DSP di protezione: in più "tac tac"). Registrazioni col microfono interno (tinycap durante
+  tinyplay, file in scratchpad, non tenuti): bande di rumore ~8,5 kHz a tratti, molto variabili fra giri identici;
+  misura sporcata dai rumori della stanza, non conclusiva. Pausa/play rapida lo toglie: con standby AudioFlinger 3 s
+  la pausa lascia il PCM aperto ma senza dati -> XRUN -> re-prepare di q6asm (gli ampli non vengono toccati) =>
+  ipotesi: stato sbagliato all'avvio dello stream lato q6asm/ADSP, che il re-prepare sistema.
+  Xiaomi originale (device tree LineageOS dev-harsh1998/android_device_xiaomi_nabu, audio/mixer_paths.xml): PCM Source
+  **ASP** (protezione sull'ADSP con `capi_v2_cirrus_sp.so`, non sull'ampli), ASPRX1/2 slot 4/5 + Channel Swap sugli
+  ampli di destra, AMP PCM Gain 18 (noi 10), DRE on, Soft Ramp 4 ms, Noise Gate 0x3F75, VPBR cfg 0x02005308,
+  Class-H on, file "music" (fast use case) per ampli. I file `*-music.txt` (driver Windows remtrik-stuff e
+  TheMuppets) sono parametri CSPL: provati da root via `CSPL_UPDATE_PARAMS_CONFIG` + `CSPL_COMMAND`=8 (accettati,
+  stato RUNNING, ~-3 dB a 55 Hz) -> Gio: "uguale". Script in scratchpad (apply_music.sh). TheMuppets ha anche
+  `*-cs35l41-dsp1-spk-cali.bin` + `cs35l41-dsp1-spk-cali.wmfw` (calibrazione) che non usiamo.
+  Visto anche `q6asm-dai ... command[0x10bdb] not expecting rsp` con un blocco di 6 min di tinyplay/tinycap.
+- **Microfono / DSP audio che parte tardi:** 2 avvii su 7 (log in /data/vendor/gbos-kmsg): l'ADSP si accende ma
+  non attiva il satellite SLIMbus (niente "SLIM SAT", QMI -110 a ogni tentativo; in uno timeout sysmon già
+  all'avvio). Si sblocca solo quando l'ADSP va in crash/recovery (lì a ~116 s, innescato dal crash dell'SLPI
+  "sensor_process frpc_dsp" a ~90 s, che negli avvii buoni non tocca l'ADSP). Idee: avviare l'ADSP da solo prima di
+  CDSP/SLPI (gbos-dsp-start.sh) e riavviarlo subito (prima che il WCD934x si registri) se entro ~15 s non arriva
+  "SLIM SAT"; verificare con una serie di riavvii. "Port Closed TX port" nei log è normale.
+- 12/12, pausa/play automatica in q6asm-dai (XRUN una volta 150 ms dopo lo start -> l'HAL rifà prepare = nuova
+  sessione ASM; diff e vendor_boot di prova in `work/test-q6restart/`, con anche qcom_smbx 9 V): scatta (dmesg
+  "playback restarted once") ma il gracchio resta -> NON è lo stato della sessione q6asm all'avvio. Sorgente
+  q6asm-dai riportato all'originale; sul tablet gbos_restart_ms messo a 0 a caldo. Gio: in ReVanced il gracchio a
+  volte passa da solo dopo un po'; in YouTube su Chrome gracchia e pausa/play non serve (anche prima).
+  HAL = AIDL example dell'APEX com.android.hardware.audio (StreamAlsaMonoPipe: transfer -> MonoPipe non bloccante
+  -> thread out_0 -> pcm_write; nessun "dropping"/"Error writing into ALSA" nel logcat). In una pausa l'HAL riceve
+  pause+flush+standby e chiude il PCM (quindi pausa/play riapre anche porta AFE/TDM e ampli, non solo ASM).
+  Prossimo: con Chrome che gracchia (riproducibile) resettare a caldo un pezzo alla volta (ampli: PCM Source
+  DSP->ASP->DSP o DSP1 Preload off/on; poi AFE) e far dire a Gio quale lo toglie.
+- **12/12 microfono (#16), fix scritto, da provare con una build:** `scripts/dsp/gbos-dsp-start.sh` avvia l'ADSP da
+  solo e, se entro 12 s da "running" il codec non si registra su SLIMbus (manca
+  `/sys/bus/slimbus/devices/217:250:1:0/wcd934x-codec.*`, creato da wcd934x_slim_status_up), riavvia l'ADSP (max 2
+  volte), solo se il dispositivo slim si legge e la scheda audio non c'è; poi avvia CDSP e SLPI. Log in kmsg
+  ("gbos-dsp: ..."). Avvio buono attuale: ADSP up ~21,3 s, codec e scheda ~22,2 s. Avvio cattivo (kmsg-00064, 11/12):
+  ADSP up a 31,2 s (10 s tardi, partito insieme a CDSP/SLPI), nessun SLIM SAT fino al crash a 117 s. Funzioni
+  provate a secco sul tablet (mksh). Da verificare: serie di riavvii (grep "gbos-dsp" nei kmsg) e microfono dopo
+  un eventuale riavvio precoce.
+
+## 1.0.18NT (12/12): carica 9 V più veloce, avvio dell'ADSP — base 1.0.17NT
+- Hook `scripts/release/hooks/v1.0.18.sh` (comando nell'intestazione), log `work/build-1.0.18NT.log`.
+  vendor_boot: qcom_smbx.ko di `work/charge-fix/1.0.18/` (= quello provato), sorgente in patches/kernel/0071.
+  vendor: gbos-dsp-start.sh nuovo (ADSP da solo + riavvio precoce se il codec non arriva, vedi sopra).
+- Changelog 1.0.18; known-issues `microphone-slow-sound-start` fixed 1.0.18 (DA CONFERMARE con la serie di riavvii:
+  se non regge, togliere il fixed).
+- Da verificare dopo il flash: kmsg "gbos-dsp: ADSP pronto, codec su SLIMbus (riavvii: N)" a ogni avvio, sensori e
+  rotazione ok (SLPI parte ~1 s dopo), carica 9 V come nella prova, microfono (Settings for tablet > Microphone).
+
+## 1.0.19NT (13/12): crepitio, spegnimenti spontanei, Wi-Fi — base 1.0.18NT
+- **Crepitio risolto (Gio: "non sento più il crepitio"):** non era il DSP degli ampli. Con kprobe su snd_pcm_stop /
+  snd_pcm_prepare / q6asm_dai_trigger: da Android ogni suono breve faceva start -> underrun (state=4) dopo 60-150 ms
+  -> prepare -> start, 25 volte in 3 s. libalsautils dell'HAL dimensiona il ring ALSA = 1 blocco di AudioFlinger
+  (4096 campioni, period_count 4) e tinyalsa parte a metà: l'avvio del DSP (assorbe più del tempo reale) lo svuota.
+  Leva AOSP `ro.hardware.audio.tinyalsa.period_size_multiplier` (vendor build.prop): 2 = ancora underrun, 3 = un
+  underrun raro a metà riproduzione (Gio sentiva un leggerissimo crepitio), **4 = pulito** (scelto). Il backport
+  q6asm (work/q6asm-fix/) NON serve. Inoltre curve altoparlanti a -8,5 dB (work/volcap/, clipping ad alto volume) e
+  guadagni ampli 847/18 (Harshit Jain, nabu-ack; prima 817/10).
+- **Spegnimenti spontanei** (crash a ripetizione del sensor_process SLPI con il tablet che entra/esce dalla
+  sospensione; una volta tempesta di interrupt wcd934x "Failed to read IRQ status: -13" con SLIMbus sospeso):
+  patches/kernel 0072 (wcd934x: disable_irq/enable_irq nelle ops PM di sistema), 0073 (fastrpc: notifier PM che
+  manda SIGTERM a hexagonrpcd e aspetta 2,5 s, parametri `gbos_quiesce`/`gbos_quiesce_settle_ms`; + double free
+  upstream), 0074 (rtc-pm8xxx: write-1-to-clear dello stato allarme, da nabu-ack). gbos-sensors.sh: riavvio di
+  hexagonrpcd dopo 6 s (non durante la finestra di sospensione) e wakelock di 12 s all'avvio. **NON provato dal vivo**
+  (fastrpc è in vendor_boot): dopo il flash controllare kmsg "fastrpc: gbos: hexagonrpcd fermato", rotazione dopo lo
+  standby, niente "USER-PD DOG" a ripetizione, niente spegnimenti con Light standby spento.
+- **Wi-Fi:** 0075 (ath10k_core: SINGLE_CHAN_INFO_PER_CHANNEL forzato sul WCN3990, da nabu-ack): spariscono i
+  "chan info: invalid frequency 0" a ogni scansione (provato a caldo ricaricando ath10k_core+snoc). ATTENZIONE: i CRC
+  dei simboli esportati da un modulo ricompilato qui non coincidono con quelli dei moduli della release (il vecchio
+  ath10k_snoc non si carica col nuovo core): ricompilare e spedire insieme tutti i moduli che li importano.
+- Moduli in `work/suspend-fix/1.0.19/` (wcd934x, fastrpc, rtc-pm8xxx, ath10k_core/snoc/pci), build con
+  `make ... modules` completo in work/kernel-flathub-out (il build del singolo .ko fallisce in modpost).
+- nabu-ack guardato: già nostro il fix slot TDM cs35l41; non presi lo stack di sospensione nabu (troppo grande),
+  drm/msm snapshot in sospensione, hci_qca rails sempre accese (forse utile per "bluetooth-stuck-at-start", da
+  provare a parte), macaddr ath10k (MAC casuale a ogni avvio, il seriale DMI non esiste su ARM).
+- Device helper 2.6.12 (changelog 1.0.19 nella schermata di benvenuto). Hook `scripts/release/hooks/v1.0.19.sh`.
+- Sul tablet di Gio prima della prova: vendor_boot di prova q6asm (work/q6asm-fix/) e ath10k ricaricato a caldo; la
+  1.0.19NT sostituisce tutto.
+
+## Trasmissione schermo / Miracast (13/12) — app com.gbos.cast, per la 1.5
+Android 16 non ha più il motore Miracast (`listenForRemoteDisplay is no longer supported`, niente stack wfd
+Qualcomm), quindi la sorgente Wi-Fi Display è tutta nell'app `apps/cast` (targetSdk 35, privilegiata in system_ext):
+- `Cast.java`: Wi-Fi Direct (WifiP2pManager, solo schermi con WfdInfo di tipo sink), connect PBC con
+  groupOwnerIntent 0, stati IDLE/SEARCHING/CONNECTING/STARTING/CASTING, timeout 60 s + 45 s.
+- `WfdSession.java`: server RTSP su TCP 7236, M1–M7, keep-alive ogni 20 s, TEARDOWN, wfd_idr_request.
+  Sceglie CEA 1280×720p30 (bit 5) → p60 (bit 6) → 640×480; audio AAC se offerto, altrimenti LPCM.
+- `TsMux.java`: PAT/PMT, video PID 0x1011 (0x1B, PCR), audio 0x1100 (0x0F AAC ADTS / 0x83 LPCM con
+  descrittore `83 02 46 3f` e intestazione `a0 06 00 11` + 480 campioni big-endian, come il vecchio sorgente AOSP).
+- `RtpSender.java`: RTP PT 33, 7×188 byte, porta locale 19000.
+- `MediaPipe.java`: MediaProjection → VirtualDisplay AUTO_MIRROR → encoder AVC CBP (6 Mbit/s a 720p, I-frame ogni
+  1 s, ripete l'ultimo fotogramma); audio: AudioPolicy loop-back (riflessione, serve MODIFY_AUDIO_ROUTING:
+  il tablet tace) → altrimenti AudioPlaybackCapture → altrimenti silenzio; AAC 192 kbit/s.
+- UI curata (Ui.java del Device helper copiato da build.sh), riquadro rapido CastTile, notifica con Interrompi.
+- Root: `gbos-ota.sh` gestisce `files/ota/wfd` (on/off): `wpa_cli -i wlan0 WFD_SUBELEM_SET 0 000600101c440032` +
+  `SET wifi_display 1`. Quest'ultimo fallisce finché non c'è p2p-dev-wlan0 (compare quando l'app usa il Wi-Fi Direct):
+  si riprova a ogni giro, stato in `wfd_status` (on/off/wait). `cast_tile` sostituisce il riquadro "cast" di sistema.
+- Hook `scripts/release/hooks/v1.5.sh`: APK in priv-app/GbosCast, privapp MODIFY_AUDIO_ROUTING + CAPTURE_AUDIO_OUTPUT
+  (gli unici privilegiati chiesti: verificato), gbos-ota.sh nuovo.
+Provato: sul PC con finto sink Python (RTSP completo, AAC e LPCM, PMT CRC ok, 0 errori di continuità, 120/120
+fotogrammi decodificati). Sul tablet: app installata (adb, utente), Wi-Fi Direct si attiva, WFD IE + wifi_display=1
+accettati da wpa_supplicant. NON provato: trasmissione con una TV/chiavetta vera (nessuno schermo trovato in casa,
+tablet bloccato col PIN), UI a schermo, cattura audio via policy (da app di sistema).
+
+- **Kernel panic in sospensione (14/12 ~21:23, 1.5 con vendor_boot originale, in carica al 99%):** boot reason
+  "kernel_panic, UBSAN: array index out of bounds: Fatal exception in interrupt". pstore (console-ramoops, copia in
+  /data/vendor/gbos-kmsg/kmsg-00090-*.pstore-prev.txt, molto rovinata): a 3488 s SLPI watchdog + firmware WLAN crash
+  (whal_retention.c), poi pm_suspend: errori UFS (hibern8 exit failed -11), stallo RCU, NMI hard lockup (CPU0 in
+  kick_all_cpus_sync da freeze_processes), WARNING rpmh_write_batch (cpufreq_hw → icc_set_bw → bcm_voter → rpmh:
+  timeout 10 s). Il panic: tcs_tx_done → rpmh_tx_done → complete() su una completion già liberata da
+  rpmh_write_batch dopo il timeout (rpmh.c: "Better hope they never finish") → UBSAN in queued_spin_lock_slowpath.
+  Cioè: causa vera = RPMh/RSC che non risponde durante la sospensione; il panic è la conseguenza (use-after-free noto
+  del mainline). qcom_rpmh è un modulo (vendor_boot): possibile correzione senza toccare boot.img = non liberare il
+  buffer dopo il timeout (piccola perdita invece del panic). Il blocco di fondo resta da capire.
+  → Patch 0077 (rpmh.c: al timeout return senza kfree). Modulo work/rpmh-fix/qcom_rpmh.ko con i CRC esportati copiati
+  dalla release (il nostro albero dà CRC diversi: senza la copia clk-rpmh/icc-bcm-voter/rpmhpd/regulator non si
+  caricherebbero → niente avvio). vendor_boot di prova: work/rpmh-fix/vendor_boot-1.5-vpbr-rpmh.img (VPBR + rpmh),
+  1.5.1NT RICOSTRUITA alle 21:34 con VPBR + rpmh + hid_wake_up=false (verificata; rpmh non ancora provato sul tablet).
+  Pubblicazione veloce: AUTO_FROM=0 ONLY_INC=1 FROM=v1.5 (solo incrementale dalla 1.5; il resto va caricato dopo).
+- **1.5.2NT (14/12 sera):** la 1.5.1NT era già stata pubblicata da Gio alle 19:20 (build delle 19:02: senza
+  hid_wake_up=false e senza rpmh) e il suo tablet la usa (slot a). Nuova versione 1.5.2NT = 1.5 + VPBR + rpmh (0077) +
+  hid_wake_up=false + idc + gbos-linux offline + Device helper 2.6.15 (changelog 1.5.2), hook v1.5.2NT.sh.
+  release/googlebook-nabu-v1.5.1NT = ricostruzione della build pubblicata, verificata IDENTICA bit per bit (hash di
+  tutte le partizioni confrontati col manifest di work/ota/1.5.1NT/payload.bin, script work/rpmh-fix/payload_hashes.py);
+  la build delle 21:34 mai pubblicata è in release/googlebook-nabu-v1.5.1NT-nonpubblicata (si può cancellare).
+  Pubblicazione: AUTO_FROM=0 ONLY_INC=1 FROM="v1.5.1NT v1.5" (solo incrementali; il pacchetto completo dopo).
+- **1.5.2NT installata da Gio (slot b, 21:49):** VPBR attivo sui 4 ampli, qcom_rpmh caricato = il nostro (build ID
+  c7d1e474…), hid_wake_up=false. Prova penna a schermo spento, 4 min senza toccare: 0 ricollegamenti, schermo mai
+  acceso (prima: ricollegamento e accensione ogni ~64 s). Da confermare con una notte intera in custodia.
+
+## 1.5.2 stabile (19/12 08:36, NON ancora pubblicata)
+- La 1.5.2NT con versione 1.5.2 (hook `scripts/release/hooks/v1.5.2-stable.sh`, solo version.sh); boot.img e
+  vendor_boot.img identici alla NT (verificato con cmp). Log `work/build-1.5.2.log`, EXIT=0.
+- Pubblicazione (Gio): `FROM="release/googlebook-nabu-v1.5 release/googlebook-nabu-v1.5.1NT release/googlebook-nabu-v1.5.2NT"
+  bash scripts/update/publish.sh release/googlebook-nabu-v1.5.2 1.5.2 "<note>"`.
+
+## 19/12: 1.5.2 pubblicata, Apps Lab, eco/ticchettio con TikTok (fix q6asm-dai pronto, NON provato)
+- **1.5.2 stabile pubblicata** da Gio (published.log 19/12 07:54Z).
+- **Apps Lab** (Googlebook Labs, `com.google.android.desktop.lion`, updater già in product/priv-app): la nostra base
+  È Android 17 CL3B.260622.301.R2 (non 16: solo il kernel è android16-6.12). Abilitato da Gio, funziona sul Pad 5:
+  proot (`libguestrun.so`, UID dell'app, niente VM/namespace), Debian 13, compositor Wayland wlroots compilato sul
+  tablet, finestre AHardwareBuffer senza copia, GPU gfxstream (Mesa 26.3 compilata sul tablet), microfono, webcam,
+  appunti, notifiche, stampa. Setup 414 s, 565 pacchetti; VS Code installato. Display annunciato a 60 Hz.
+- **Eco/"audio doppio" e ticchettio solo con TikTok** (spariscono a TikTok chiuso). Esclusi: microfono/loopback nel
+  mixer (IIR/RX MIX a ZERO), due app insieme, underrun, guadagni 847/18 (test con 4 clic a 1,3 s: nessuna copia,
+  solo riflessi della stanza a -25/-33 dB). **Causa trovata:** q6asm-dai aggiorna la posizione solo a WRITE_DONE
+  (una volta per periodo); con period_size_multiplier=4 (1.0.19) il periodo è 4096 campioni = 85 ms ->
+  AudioTrack.getTimestamp a dente di sega ±43 ms (std 24,6 ms, test silenzioso Ts.java), AudioFlinger "Timestamp
+  stats" jitter -85/+86 ms, disc=220. I lettori video correggono di continuo l'audio.
+- **Fix:** `patches/proposals/q6asm-dai-posizione-dentro-il-periodo-NON-SERVE.patch` (posizione
+  interpolata col tempo dall'ultimo WRITE_DONE, < 1 periodo, monotona; parametro `pointer_interpolate`, 0 = come
+  prima, si cambia a caldo in /sys/module/q6asm_dai/parameters/). Buffer anti-crepitio invariato. Modulo
+  `work/q6pos-fix/q6asm-dai.ko` (build make diretto in kernel-flathub-out; 61 CRC importati = release, anche
+  ktime_get e param_ops_bool; non firmato come VPBR/rpmh). vendor_boot di prova
+  `work/q6pos-fix/vendor_boot-1.5.2-q6pos.img` (= 1.5.2 + solo q6asm-dai, script `work/q6pos-fix/mkvb.sh`).
+  **PROVATO 19/12 18:53 (slot a): NON SERVE.** Modulo caricato (pointer_interpolate=Y), ma il test dei timestamp
+  dà lo stesso dente di sega (std 24,7 ms, passi di 3764 frame ogni 85 ms): Android non legge la posizione dal
+  driver di continuo, la prende dall'HAL una volta per scrittura di AudioFlinger (HAL frame count 4096 = 85 ms).
+  Il problema va cercato nell'HAL AIDL di esempio (AHAL_StreamAlsaMonoPipe, refinePosition/getObservablePosition)
+  o nella dimensione del blocco di AudioFlinger. 0078 da non mettere in release così com'è.
+  (Procedura originale:) Gio flasha su vendor_boot dello slot attivo; poi `cat /sys/module/q6asm_dai/parameters/pointer_interpolate`
+  = Y, rifare il test dei timestamp (atteso std di pochi ms), ascoltare TikTok (eco/ticchettio) e che il crepitio non
+  torni. Ripristino: vendor_boot della 1.5.2.
+- Nota build: `build_flathub_kernel.sh` ora si ferma ("manca CONFIG_RUST": la .config di kernel-flathub-out ha RUST
+  spento da una build precedente); per i singoli moduli si usa make diretto come per VPBR/rpmh.
+
+## 19/12 sera: VERA causa dell'eco/ticchettio trovata, fix nell'HAL audio, 1.5.3NT costruita (NON flashata)
+- La 0078 (kernel) non serve: Android non legge la posizione da ALSA. L'HAL è l'esempio AOSP nell'APEX vendor
+  com.android.hardware.audio (StreamPrimary su StreamAlsaMonoPipe). Due difetti:
+  1. StreamPrimary::refinePosition non fa nulla -> ad AudioFlinger arriva "frame ricevuti, uptimeNanos()": salti di
+     4096 frame (85 ms, = buffer HAL da ModulePrimary::getNominalLatencyMs 85 ms), errore +-43 ms, e senza i ~430 ms
+     di buffer (pipe + ALSA 16384). Le app video ricorreggono la sincronia: eco, suono doppio. Anche con Instagram.
+  2. StreamPrimary::transfer regola il ritmo con l'orologio e quando resta indietro SCARTA il blocco dopo
+     ("skipping transfer", 85 ms di audio buttati; ripiego per l'emulatore b/302587331): ticchettio.
+  period_count 8 (resetprop) provato: nessun effetto (il salto è del buffer HAL, non del periodo ALSA).
+- Fix: shim scripts/audio/audiopos/gbos_audiopos.c (LD_PRELOAD nel servizio vendor.audio-hal-aidl):
+  - aggancia proxy_open/close/write_with_retries/get_presentation_position di libalsautilsv2 (struttura proxy:
+    pcm 0x48, frame_size 0x50, transferred 0x58) e toglie i frame fermi fra AudioFlinger e ALSA (pipe + thread I/O);
+  - se il build-id del binario HAL è 907b93d3543e09ef62b0e71311b7288a, cambia 2 voci nelle 6 vtable di StreamPrimary
+    (dirette 0x11ead8/0x11ee30/0x11f0a8 e del sotto-oggetto virtuale 0x11eba8/0x11ef00/0x11f178, voce transfer e +8
+    refinePosition): refinePosition -> StreamAlsaBase::refinePosition (0xd63b0, solo uscita, non stub);
+    transfer (uscita) -> attesa di posto nella MonoPipe (MonoPipe::availableToWrite di libnbaio_mono, mSinks a 0xf0)
+    e coda totale (ALSA + pipe + thread I/O) entro 3/4 del buffer ALSA, poi StreamAlsaMonoPipe::transfer (0xd5a70):
+    niente ritmo a orologio, niente "skipping transfer", niente "dropping 4096 frames".
+  - Il q6asm aggiorna hw_ptr solo a fine periodo ma ALSA dà l'ora della lettura: la posizione riportata porta l'ora
+    in cui è cambiata (osservata ogni 1 ms durante l'attesa in transfer; solo aumenti); ferma da > 2 periodi -> ora
+    attuale. Offset dal disassemblato + simboli di .gnu_debugdata. HAL diverso -> vtable non toccata.
+  - Storia delle prove dal vivo (HAL rilanciato con lanciatore su tmpfs in /apex/.../bin/hw, solo in RAM):
+    1) solo vtable dirette: nessun effetto (il worker chiama dal sotto-oggetto virtuale); 2) + thunk: errore da std
+    24,6 a 2,9 ms, ma Gio sentiva ancora eco+ticchettio: "dropping 4096 frames" ogni 20-40 s (pipe traboccata,
+    il ritmo a orologio è più veloce del consumo della scheda; prima la stessa cosa la faceva lo scarto);
+    3) attesa di posto nella pipe: niente perdite, ma ALSA sempre pieno = ~0,5 s di ritardo (Gio lo notava);
+    4) coda a 3/4 (170-256 ms) + ora del cambio di posizione: +-6 ms (99%), solo i primi ~50 ms di una traccia fuori;
+    5) FINALE: prima si scrive, poi si aspetta coda <= meta' buffer ALSA (l'attesa prima della scrittura aggiungeva
+       ~75 ms); latenza dichiarata 256 ms (buffer minimo app 12288). Ts 2,8 ms; ritardo dichiarato (Lat) 420 ms.
+  - Il DSP (q6asm) prende il periodo k+1 appena finito k (un solo buffer in volo): servono sempre >= 1 periodo
+    scritto oltre hw_ptr, altrimenti suona dati di un giro prima (341 ms: eco!). Meta' buffer = 2 periodi di margine.
+  - Prova acustica (clic -> microfono, scratchpad lat/Rt.java, udibile): originale 572 ms, shim 814 ms prima del
+    punto 5. L'originale è "corto" perché butta audio: 6 "skipping transfer" durante le prove. Da rifare col finale.
+- Attenzione LD_PRELOAD: init -> hal_audio_default dà AT_SECURE=1 (visto nell'auxv dell'HAL effetti) e il linker
+  ignorerebbe LD_PRELOAD: serve (allow init_202604 hal_audio_default (process (noatsecure))) in vendor_sepolicy.cil
+  (niente policy precompilata nel vendor, si ricompila dai CIL). La libreria va in /system_ext/lib64: il namespace
+  dell'APEX permette solo apex, /system e /system_ext (non /vendor).
+- Release: bash scripts/audio/audiopos/build.sh, poi hook scripts/release/hooks/v1.5.3NT.sh (vendor: gbos-audiopos.rc
+  con "override" + regola sepolicy; system_ext: lib). boot e vendor_boot = 1.5.2. DA PROVARE dopo il flash:
+  logcat | grep gbos_audiopos deve dire "attivo" e "StreamPrimary: posizione da ALSA, ritmo dato dalla scheda audio"; pidof
+  android.hardware.audio.service-aidl.example; test Ts (scratchpad) +-6 ms; logcat senza "dropping"; niente avc su
+  hal_audio_default. Se l'audio non parte: tornare alla 1.5.2.

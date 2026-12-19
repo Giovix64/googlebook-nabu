@@ -303,9 +303,9 @@ public class TabletSettingsActivity extends Activity {
         heading(u.t("Standby", "Standby"));
         LinearLayout g = addGroup();
         g.addView(u.switchRow(u.t("Light standby", "Standby leggero"),
-                u.t("With the screen off the tablet rests without deep sleep, which could make it restart. Uses a little more battery.",
-                        "A schermo spento il tablet riposa senza sospensione profonda, che poteva farlo riavviare. Consuma un po' di più."),
-                !readOta("light_standby", "1").equals("0"), on -> request("light_standby", on ? "1" : "0")));
+                u.t("Turn on only if the tablet restarts by itself with the screen off: it skips deep sleep, but uses more battery.",
+                        "Attivalo solo se il tablet si riavvia da solo a schermo spento: evita la sospensione profonda, ma consuma di più."),
+                readOta("light_standby", "0").equals("1"), on -> request("light_standby", on ? "1" : "0")));
         u.regroup(g);
     }
 

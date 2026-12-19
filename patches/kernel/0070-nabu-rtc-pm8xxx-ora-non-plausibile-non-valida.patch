@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Giovix64 <Giovix64@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 10:40:00 +0100
+Subject: [PATCH] nabu: rtc-pm8xxx, ora non plausibile = non valida
+
+Con CONFIG_NVMEM_SPMI_SDAM=m (nabu_gki.fragment) l'RTC del PM8150 finalmente si registra, ma lo scostamento nella
+SDAM non e' mai stato scritto dal firmware Xiaomi: al primo avvio puo' valere qualsiasi cosa (visto: 2072) e hctosys
+porterebbe l'orologio li'. Fuori da 2026..2040 la lettura e' -EINVAL: Android parte dalla data della build e la
+prima ora impostata (rete) scrive uno scostamento corretto.
+---
+--- a/drivers/rtc/rtc-pm8xxx.c
++++ b/drivers/rtc/rtc-pm8xxx.c
+@@ -268,6 +268,15 @@
+ 		return rc;
+ 
+ 	secs += rtc_dd->offset;
++	/*
++	 * gbos-nabu: the stock firmware never writes the SDAM offset, so on the first boot it can be anything (seen:
++	 * 2072). Report an implausible time as invalid: hctosys then leaves the clock alone, Android starts from its
++	 * build date and the first time it sets the clock (network time) writes a correct offset.
++	 */
++	if (secs < 1767225600U || secs > 2208988800U) {	/* 2026-01-01 .. 2040-01-01 */
++		dev_warn_once(dev, "implausible time %u (offset %u), not set yet\n", secs, rtc_dd->offset);
++		return -EINVAL;
++	}
+ 	rtc_time64_to_tm(secs, tm);
+ 
+ 	dev_dbg(dev, "read time: %ptRd %ptRt (%u + %u)\n", tm, tm,

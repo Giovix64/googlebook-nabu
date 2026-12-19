@@ -5,6 +5,9 @@
 # Con disable_btm=1 il tablet non dichiara il supporto 802.11v e il router smette di spostarlo (come molti telefoni).
 # Android crea le reti in wpa_supplicant a ogni connessione: le si controlla ogni 2 secondi quando l'elenco cambia,
 # ogni 10 quando è fermo (meno risvegli a schermo spento).
+# 1.0.16: a schermo spento ogni 60 s se l'elenco è fermo.
+# schermo acceso? (letto senza processi; se il file manca si considera acceso)
+scr_on() { _s=; read -r _s < /sys/class/drm/card0-DSI-1/dpms 2>/dev/null; [ "$_s" != Off ]; }
 C="/vendor/bin/wpa_cli -p /data/vendor/wifi/wpa/sockets -i wlan0"
 last=
 while true; do
@@ -17,5 +20,5 @@ while true; do
       done
     fi
   fi
-  if [ "$nets" != "$last" ]; then last=$nets; sleep 2; else sleep 10; fi
+  if [ "$nets" != "$last" ]; then last=$nets; sleep 2; elif scr_on; then sleep 10; else sleep 60; fi
 done

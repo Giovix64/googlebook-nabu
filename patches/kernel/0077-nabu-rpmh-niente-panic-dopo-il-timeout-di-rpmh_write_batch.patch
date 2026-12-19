@@ -1,0 +1,31 @@
+From: Giovix64
+Subject: [PATCH] nabu: rpmh: niente panic dopo il timeout di rpmh_write_batch
+
+Se l'RSC non risponde entro 10 s (visto il 14/12 durante la sospensione, insieme a errori UFS e stallo RCU),
+rpmh_write_batch libera le completion; quando il TCS finisce in ritardo, tcs_tx_done chiama complete() sulla
+memoria liberata: panic UBSAN "array index out of bounds" in queued_spin_lock_slowpath. Al timeout il buffer
+resta allocato (piccola perdita) invece di essere liberato. qcom_rpmh.ko è in vendor_boot: i CRC dei 4 simboli
+esportati vanno copiati da quelli della release (gendwarfksyms dà valori diversi; ABI invariata).
+---
+--- a/drivers/soc/qcom/rpmh.c
++++ b/drivers/soc/qcom/rpmh.c
+@@ -384,12 +384,16 @@
+ 			 * we've returned from this function.
+ 			 */
+ 			WARN_ON(1);
+-			ret = -ETIMEDOUT;
+-			goto exit;
++			/*
++			 * gbos (nabu): do not free the request. A late TCS completion would
++			 * call complete() on freed memory (seen as a UBSAN panic in
++			 * tcs_tx_done during suspend). Leaking this small buffer on a
++			 * timeout is the lesser evil.
++			 */
++			return -ETIMEDOUT;
+ 		}
+ 	}
+ 
+-exit:
+ 	kfree(ptr);
+ 
+ 	return ret;

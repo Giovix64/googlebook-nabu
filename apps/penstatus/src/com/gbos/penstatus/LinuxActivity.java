@@ -48,10 +48,20 @@ public class LinuxActivity extends Activity {
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private FrameLayout frame;
-    private WebView web;
+    private LinearLayout termRoot;                   // schede + terminale + tasti (visibile quando Linux è avviato)
+    private final java.util.ArrayList<Tab> tabs = new java.util.ArrayList<>();
+    private Tab cur;
+    private LinearLayout tabStrip, keyRow;
+    private FrameLayout webHolder;
+    private TextView ctrlKey, selectKey, flash;
+    private boolean ctrlOn, selectOn;
+    private String token = "";
     private TextView title, desc;
     private ProgressBar bar;
-    private TextView action;
+    private TextView action, fromFile;
+    private static final int REQ_FILE = 41;
+    /** true while the archive comes from a file chosen by the user (offline install), not from the server */
+    static volatile boolean importing;
     private volatile String downloadState = null;   // non null mentre l'app scarica: testo da mostrare
     private volatile int downloadPct = -1;
     private boolean startRequested;
@@ -87,7 +97,7 @@ public class LinuxActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (web != null && web.getVisibility() == View.VISIBLE) moveTaskToBack(true);   // il terminale resta aperto
+        if (termRoot != null && termRoot.getVisibility() == View.VISIBLE) moveTaskToBack(true);   // il terminale resta aperto
         else super.onBackPressed();
     }
 
@@ -107,7 +117,8 @@ public class LinuxActivity extends Activity {
             return;
         }
         if (DOWNLOADING.get() && LinuxProgress.downloadPct >= 0) {   // download running (from here, the setup or another window)
-            show("download", getString(R.string.linux_term_downloading), LinuxProgress.downloadPct + "%",
+            show("download", getString(importing ? R.string.linux_term_copying : R.string.linux_term_downloading),
+                    LinuxProgress.downloadPct + "%",
                     LinuxProgress.downloadPct, null, null);
             return;
         }
@@ -128,15 +139,17 @@ public class LinuxActivity extends Activity {
         } else if (st.startsWith("error")) {
             show("error:" + st, getString(R.string.linux_term_error), getString(R.string.linux_term_error_desc) + " (" + st
                     + ")", -1, getString(R.string.linux_term_retry), v -> beginSetup());
+            fromFile.setVisibility(View.VISIBLE);
         } else {
             show("none", getString(R.string.linux_title), getString(R.string.linux_term_setup_desc), -1,
                     getString(R.string.linux_term_setup), v -> beginSetup());
+            fromFile.setVisibility(View.VISIBLE);
         }
     }
 
     /** pct: -1 nessuna barra, -2 barra indeterminata, 0..100 avanzamento */
     private void show(String key, String t, String d, int pct, String label, View.OnClickListener l) {
-        if (web != null) { web.setVisibility(View.GONE); }
+        if (termRoot != null) { termRoot.setVisibility(View.GONE); }
         title.setText(t);
         desc.setText(d);
         bar.setVisibility(pct == -1 ? View.GONE : View.VISIBLE);
@@ -144,6 +157,7 @@ public class LinuxActivity extends Activity {
         if (pct >= 0) bar.setProgress(pct);
         action.setVisibility(label == null ? View.GONE : View.VISIBLE);
         if (label != null) { action.setText(label); action.setOnClickListener(l); }
+        fromFile.setVisibility(View.GONE);
         shown = key;
     }
 
@@ -166,6 +180,7 @@ public class LinuxActivity extends Activity {
      */
     static boolean startInBackground(android.content.Context ctx, boolean store) {
         if (!DOWNLOADING.compareAndSet(false, true)) return false;
+        importing = false;
         android.content.Context c = ctx.getApplicationContext();
         LinuxProgress.downloadPct = 0;
         LinuxProgress.watch(c);
@@ -211,24 +226,149 @@ public class LinuxActivity extends Activity {
         File dir = new File(ctx.getExternalFilesDir(null), "linux");
         dir.mkdirs();
         File part = new File(dir, "debian.tar.gz.part"), done = new File(dir, "debian.tar.gz");
-        MessageDigest md = MessageDigest.getInstance("SHA-256");
-        HttpURLConnection c = (HttpURLConnection) new URL(base + "/" + file).openConnection();
-        c.setRequestProperty("Authorization", auth);
-        c.setConnectTimeout(15000); c.setReadTimeout(60000);
-        if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
-        long got = 0;
-        try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(part)) {
-            byte[] buf = new byte[1 << 16]; int n;
-            while ((n = in.read(buf)) > 0) {
-                out.write(buf, 0, n); md.update(buf, 0, n); got += n;
-                LinuxProgress.downloadPct = (int) Math.max(0, got * 100 / Math.max(1, size));
-            }
-        } finally { c.disconnect(); }
-        StringBuilder hex = new StringBuilder();
-        for (byte x : md.digest()) hex.append(String.format("%02x", x));
-        if (got != size || !hex.toString().equals(sha)) { part.delete(); throw new Exception("checksum"); }
+        // resumes after a dropped connection (Range) instead of starting again: with a weak Wi-Fi a single drop
+        // used to cancel the whole download at 10-40%. Gives up after 8 attempts in a row without any progress.
+        if (part.length() > size) part.delete();
+        int fails = 0;
+        while (part.length() < size) {
+            long have = part.length(), before = have;
+            HttpURLConnection c = null;
+            try {
+                c = (HttpURLConnection) new URL(base + "/" + file).openConnection();
+                c.setRequestProperty("Authorization", auth);
+                if (have > 0) c.setRequestProperty("Range", "bytes=" + have + "-");
+                c.setConnectTimeout(15000); c.setReadTimeout(30000);
+                int code = c.getResponseCode();
+                if (code == 200) have = 0;                       // the server ignored Range: from the start
+                else if (code != 206) throw new Exception("HTTP " + code);
+                try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(part, have > 0)) {
+                    byte[] buf = new byte[1 << 16]; int n;
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n); have += n;
+                        LinuxProgress.downloadPct = (int) Math.max(0, have * 100 / Math.max(1, size));
+                    }
+                }
+            } catch (java.io.IOException e) {
+                if (part.length() > before) fails = 0;
+                if (++fails >= 8) throw e;
+                try { Thread.sleep(Math.min(30000, 2000L * fails)); } catch (InterruptedException ignored) { }
+            } finally { if (c != null) c.disconnect(); }
+        }
+        if (part.length() != size || !sha256(part).equals(sha)) { part.delete(); throw new Exception("checksum"); }
         done.delete();   // an archive from an earlier attempt: on external storage renameTo doesn't overwrite
         if (!part.renameTo(done)) throw new Exception("rename");
+    }
+
+    private static String sha256(File f) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        try (InputStream in = new java.io.FileInputStream(f)) {
+            byte[] buf = new byte[1 << 16]; int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+        }
+        StringBuilder hex = new StringBuilder();
+        for (byte x : md.digest()) hex.append(String.format("%02x", x));
+        return hex.toString();
+    }
+
+    // ---------------------------------------------------------------- installazione da file (senza rete)
+    private void pickFile() {
+        android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("*/*");
+        try { startActivityForResult(i, REQ_FILE); }
+        catch (Exception e) { android.widget.Toast.makeText(this, e.toString(), android.widget.Toast.LENGTH_LONG).show(); }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, android.content.Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_FILE || res != RESULT_OK || data == null || data.getData() == null) return;
+        if (downloadState != null || !importInBackground(this, data.getData())) return;
+        downloadState = getString(R.string.linux_term_checking_file);
+        downloadPct = -2;
+        update();
+    }
+
+    /**
+     * Offline install: the Linux file is a tar with linux.json + linux.json.sig (signed with the update key, like the
+     * online download) followed by debian.tar.gz, which is copied to files/linux and checked (size and SHA-256).
+     */
+    static boolean importInBackground(android.content.Context ctx, android.net.Uri uri) {
+        if (!DOWNLOADING.compareAndSet(false, true)) return false;
+        importing = true;
+        android.content.Context c = ctx.getApplicationContext();
+        LinuxProgress.downloadPct = 0;
+        LinuxProgress.watch(c);
+        new Thread(() -> {
+            try {
+                importFile(c, uri);
+                LinuxApps.request(c, "linux_cmd", "install");
+                writeOta(c, "linux_status", "installing");
+            } catch (Exception e) {
+                writeOta(c, "linux_status", "error:file " + e.getMessage());
+            } finally {
+                LinuxProgress.downloadPct = -1;
+                DOWNLOADING.set(false);
+            }
+        }, "linux-import").start();
+        return true;
+    }
+
+    private static void importFile(android.content.Context ctx, android.net.Uri uri) throws Exception {
+        File dir = new File(ctx.getExternalFilesDir(null), "linux");
+        dir.mkdirs();
+        File part = new File(dir, "debian.tar.gz.part"), done = new File(dir, "debian.tar.gz");
+        byte[] json = null, sig = null, h = new byte[512];
+        try (InputStream in = new java.io.BufferedInputStream(ctx.getContentResolver().openInputStream(uri), 1 << 16)) {
+            while (true) {
+                if (!readFully(in, h, h.length)) break;
+                boolean zero = true;
+                for (byte x : h) if (x != 0) { zero = false; break; }
+                if (zero) break;
+                String name = new String(h, 0, 100, "UTF-8");
+                int z = name.indexOf(0); if (z >= 0) name = name.substring(0, z);
+                if (name.startsWith("./")) name = name.substring(2);
+                long size = Long.parseLong(new String(h, 124, 12, "US-ASCII").replace("\0", "").trim(), 8);
+                long pad = (512 - size % 512) % 512;
+                if (name.equals("linux.json") || name.equals("linux.json.sig")) {
+                    if (size > 65536) throw new Exception("not a Linux file");
+                    byte[] b = new byte[(int) size];
+                    if (!readFully(in, b, b.length)) throw new Exception("truncated");
+                    if (name.equals("linux.json")) json = b; else sig = b;
+                    skip(in, pad);
+                } else if (name.equals("debian.tar.gz")) {
+                    if (json == null || sig == null || !UpdateChecker.verify(ctx, json, sig)) throw new Exception("bad signature");
+                    JSONObject o = new JSONObject(new String(json, "UTF-8"));
+                    if (o.getLong("size") != size) throw new Exception("size");
+                    long got = 0;
+                    try (FileOutputStream out = new FileOutputStream(part)) {
+                        byte[] buf = new byte[1 << 16];
+                        while (got < size) {
+                            int n = in.read(buf, 0, (int) Math.min(buf.length, size - got));
+                            if (n <= 0) throw new Exception("truncated");
+                            out.write(buf, 0, n); got += n;
+                            LinuxProgress.downloadPct = (int) (got * 100 / Math.max(1, size));
+                        }
+                    }
+                    if (!sha256(part).equals(o.getString("sha256"))) { part.delete(); throw new Exception("checksum"); }
+                    done.delete();
+                    if (!part.renameTo(done)) throw new Exception("rename");
+                    return;
+                } else {
+                    skip(in, size + pad);
+                }
+            }
+        }
+        throw new Exception("not a Linux file");
+    }
+
+    private static boolean readFully(InputStream in, byte[] b, int len) throws java.io.IOException {
+        int off = 0;
+        while (off < len) { int n = in.read(b, off, len - off); if (n <= 0) return false; off += n; }
+        return true;
+    }
+
+    private static void skip(InputStream in, long n) throws java.io.IOException {
+        while (n > 0) { long k = in.skip(n); if (k <= 0) { if (in.read() < 0) return; k = 1; } n -= k; }
     }
 
     // ---------------------------------------------------------------- app grafiche (server X)
@@ -256,42 +396,379 @@ public class LinuxActivity extends Activity {
     }
 
     // ---------------------------------------------------------------- terminale
-    private void openTerminal() {
-        String token = readOta("linux_token", "");
-        if (web == null) {
-            web = new WebView(this);
-            web.setBackgroundColor(BG);
-            WebSettings s = web.getSettings();
-            s.setJavaScriptEnabled(true);
-            s.setDomStorageEnabled(true);
-            web.setWebViewClient(new WebViewClient() {
-                @Override public void onReceivedHttpAuthRequest(WebView v, HttpAuthHandler handler, String host, String realm) {
-                    if (host.equals("127.0.0.1")) handler.proceed("droid", readOta("linux_token", ""));
-                    else handler.cancel();
-                }
-                @Override public void onReceivedError(WebView v, android.webkit.WebResourceRequest r,
-                                                      android.webkit.WebResourceError err) {
-                    // stato "running" rimasto da prima (Debian fermato o tablet riavviato): si riavvia il terminale
-                    if (r.isForMainFrame()) {
-                        writeOta("linux_status", "ready");
-                        startRequested = false;
-                        web.setVisibility(View.GONE);
-                        shown = "";
-                    }
-                }
-                @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) {
-                    return !r.getUrl().toString().startsWith(TERMINAL);    // niente navigazione altrove
+    // Schede: ogni scheda è una WebView su ttyd, che per ogni connessione apre una shell nuova (chiudere la scheda
+    // chiude la sua shell). Sopra le schede, sotto la barra dei tasti (Esc, Tab, Ctrl, frecce, Seleziona, Copia,
+    // Incolla) per la tastiera su schermo. Il JS (window.gbos) parla con xterm.js di ttyd (window.term).
+    private static final int MAX_TABS = 8;
+
+    private static final class Tab {
+        WebView web;
+        LinearLayout chip;
+        TextView label, close;
+        String title = "";
+        int number;
+    }
+
+    /** Ponte JS -> app (solo per la pagina di ttyd su 127.0.0.1). */
+    private final class Bridge {
+        @android.webkit.JavascriptInterface public void copy(String s) { h.post(() -> copyText(s)); }
+        @android.webkit.JavascriptInterface public void ctrlUsed() { h.post(() -> setCtrl(false)); }
+        @android.webkit.JavascriptInterface public void shortcut(String k) {
+            h.post(() -> {
+                switch (k) {
+                    case "new": addTab(); break;
+                    case "close": if (cur != null) closeTab(cur); break;
+                    case "next": cycleTab(1); break;
+                    case "prev": cycleTab(-1); break;
+                    case "paste": pasteText(); break;
+                    default: break;
                 }
             });
-            frame.addView(web, new FrameLayout.LayoutParams(-1, -1));
-            web.loadUrl(TERMINAL);
-            shown = "terminal:" + token;
-        } else if (!shown.equals("terminal:" + token) || web.getVisibility() != View.VISIBLE) {
-            web.reload();               // servizio riavviato: credenziali nuove
-            shown = "terminal:" + token;
         }
-        web.setVisibility(View.VISIBLE);
-        web.requestFocus();
+    }
+
+    private static final String JS =
+        "(function(){if(window.gbos)return;var ctrl=false,sel=false;"
+      + "function T(){return window.term;}"
+      + "function send(d){var t=T();if(!t)return;if(t.input)t.input(d,true);else t._core.coreService.triggerDataEvent(d,true);}"
+      + "function cc(c){if(c>=97&&c<=122)c-=32;if(c>=64&&c<=95)return c-64;if(c===32)return 0;if(c===63)return 127;return -1;}"
+      // Ctrl armato: il prossimo carattere (tastiera su schermo o fisica) diventa un carattere di controllo
+      + "var os=WebSocket.prototype.send;WebSocket.prototype.send=function(m){try{if(ctrl){var u=null;"
+      + "if(m instanceof ArrayBuffer)u=new Uint8Array(m);else if(ArrayBuffer.isView(m))u=new Uint8Array(m.buffer,m.byteOffset,m.byteLength);"
+      + "if(u&&u.length===2&&u[0]===48){var k=cc(u[1]);if(k>=0){ctrl=false;GbosTerm.ctrlUsed();return os.call(this,new Uint8Array([48,k]));}}"
+      + "else if(typeof m==='string'&&m.length===2&&m[0]==='0'){var k2=cc(m.charCodeAt(1));if(k2>=0){ctrl=false;GbosTerm.ctrlUsed();return os.call(this,'0'+String.fromCharCode(k2));}}}}catch(e){}"
+      + "return os.call(this,m);};"
+      // selezione col dito: tocchi -> eventi del mouse per la selezione di xterm
+      + "function mm(){var t=T();return !!(t&&t.modes&&t.modes.mouseTrackingMode&&t.modes.mouseTrackingMode!=='none');}"
+      + "function fire(type,p,tg){tg.dispatchEvent(new MouseEvent(type,{bubbles:true,cancelable:true,view:window,clientX:p.clientX,clientY:p.clientY,"
+      + "screenX:p.screenX,screenY:p.screenY,button:0,buttons:type==='mouseup'?0:1,shiftKey:mm(),detail:1}));}"
+      + "function scr(){return document.querySelector('.xterm-screen');}"
+      + "document.addEventListener('touchstart',function(e){if(!sel||!scr())return;e.preventDefault();e.stopImmediatePropagation();fire('mousedown',e.touches[0],scr());},{capture:true,passive:false});"
+      + "document.addEventListener('touchmove',function(e){if(!sel)return;e.preventDefault();e.stopImmediatePropagation();fire('mousemove',e.touches[0],document);},{capture:true,passive:false});"
+      + "document.addEventListener('touchend',function(e){if(!sel)return;e.preventDefault();e.stopImmediatePropagation();fire('mouseup',e.changedTouches[0],document);},{capture:true,passive:false});"
+      // scorciatoie della tastiera fisica, come nei terminali Linux (nella pagina: i tasti arrivano alla WebView
+      // attraverso la tastiera di sistema, non passano da Activity.dispatchKeyEvent)
+      + "document.addEventListener('keydown',function(e){if(!e.ctrlKey||e.altKey||e.metaKey)return;var k=null,c=e.code;"
+      + "if(c==='Tab')k=e.shiftKey?'prev':'next';else if(e.shiftKey&&c==='KeyT')k='new';else if(e.shiftKey&&c==='KeyW')k='close';"
+      + "else if(e.shiftKey&&c==='KeyV')k='paste';else if(e.shiftKey&&c==='KeyC'){e.preventDefault();e.stopImmediatePropagation();window.gbos.copy();return;}"
+      + "if(k){e.preventDefault();e.stopImmediatePropagation();GbosTerm.shortcut(k);}},true);"
+      + "window.gbos={send:send,ctrl:function(on){ctrl=on;},select:function(on){sel=on;},"
+      + "copy:function(){var t=T();var s=t?t.getSelection():'';GbosTerm.copy(s||'');if(s)t.clearSelection();},"
+      + "paste:function(s){var t=T();if(t){t.paste(s);t.focus();}},focus:function(){var t=T();if(t)t.focus();}};"
+      + "})();";
+
+    private void openTerminal() {
+        String tk = readOta("linux_token", "");
+        if (termRoot == null) {
+            buildTerminal();
+            token = tk;
+            addTab();
+            shown = "terminal";
+        } else if (!tk.equals(token) || termRoot.getVisibility() != View.VISIBLE) {
+            token = tk;                 // servizio riavviato: credenziali nuove (e shell nuove) per tutte le schede
+            for (Tab t : tabs) t.web.reload();
+            shown = "terminal";
+        }
+        termRoot.setVisibility(View.VISIBLE);
+        if (cur != null && !selectOn) cur.web.requestFocus();
+    }
+
+    private void buildTerminal() {
+        termRoot = new LinearLayout(this);
+        termRoot.setOrientation(LinearLayout.VERTICAL);
+        termRoot.setBackgroundColor(BG);
+
+        // barra delle schede
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(dp(8), dp(6), dp(8), dp(6));
+        android.widget.HorizontalScrollView sc = new android.widget.HorizontalScrollView(this);
+        sc.setHorizontalScrollBarEnabled(false);
+        tabStrip = new LinearLayout(this);
+        tabStrip.setOrientation(LinearLayout.HORIZONTAL);
+        tabStrip.setGravity(Gravity.CENTER_VERTICAL);
+        sc.addView(tabStrip);
+        top.addView(sc, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView add = iconKey("+", 22);
+        add.setContentDescription(getString(R.string.linux_term_new_tab));
+        add.setOnClickListener(v -> addTab());
+        top.addView(add, new LinearLayout.LayoutParams(dp(40), dp(36)));
+        termRoot.addView(top, new LinearLayout.LayoutParams(-1, -2));
+
+        webHolder = new FrameLayout(this);
+        webHolder.setBackgroundColor(CARD);
+        termRoot.addView(webHolder, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        // barra dei tasti (non prende il focus: la tastiera su schermo resta aperta)
+        android.widget.HorizontalScrollView ks = new android.widget.HorizontalScrollView(this);
+        ks.setHorizontalScrollBarEnabled(false);
+        ks.setFocusable(false);
+        keyRow = new LinearLayout(this);
+        keyRow.setOrientation(LinearLayout.HORIZONTAL);
+        keyRow.setGravity(Gravity.CENTER_VERTICAL);
+        keyRow.setPadding(dp(8), dp(6), dp(8), dp(6));
+        ks.addView(keyRow);
+        key("Esc", "\u001b");
+        key("Tab", "\t");
+        ctrlKey = key("Ctrl", null);
+        ctrlKey.setOnClickListener(v -> setCtrl(!ctrlOn));
+        gap();
+        key("^C", "\u0003");
+        key("^D", "\u0004");
+        key("^L", "\u000c");
+        key("^Z", "\u001a");
+        gap();
+        key("←", "\u001b[D");
+        key("↑", "\u001b[A");
+        key("↓", "\u001b[B");
+        key("→", "\u001b[C");
+        key("Home", "\u001b[H");
+        key("End", "\u001b[F");
+        gap();
+        selectKey = key(getString(R.string.linux_term_select), null);
+        selectKey.setOnClickListener(v -> setSelect(!selectOn));
+        key(getString(R.string.linux_term_copy), null).setOnClickListener(v -> js("gbos.copy()"));
+        key(getString(R.string.linux_term_paste), null).setOnClickListener(v -> pasteText());
+        termRoot.addView(ks, new LinearLayout.LayoutParams(-1, -2));
+
+        frame.addView(termRoot, new FrameLayout.LayoutParams(-1, -1));
+
+        // avviso ("Copiato") in una pillola che svanisce
+        flash = text("", 14, ON_ACCENT, "google-sans", Typeface.BOLD);
+        flash.setPadding(dp(18), dp(10), dp(18), dp(10));
+        GradientDrawable fb = new GradientDrawable();
+        fb.setCornerRadius(dp(100));
+        fb.setColor(ACCENT);
+        flash.setBackground(fb);
+        flash.setAlpha(0f);
+        flash.setVisibility(View.GONE);
+        FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        flp.bottomMargin = dp(72);
+        frame.addView(flash, flp);
+    }
+
+    @android.annotation.SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    private void addTab() {
+        if (tabs.size() >= MAX_TABS) { notice(getString(R.string.linux_term_max_tabs)); return; }
+        Tab t = new Tab();
+        int n = 1;
+        for (boolean used = true; used; ) {         // numero libero più basso: "Terminal 1", "Terminal 2"...
+            used = false;
+            for (Tab o : tabs) if (o.number == n) { used = true; n++; break; }
+        }
+        t.number = n;
+        WebView w = new WebView(this);
+        t.web = w;
+        w.setBackgroundColor(CARD);
+        WebSettings s = w.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        w.addJavascriptInterface(new Bridge(), "GbosTerm");
+        w.setWebViewClient(new WebViewClient() {
+            @Override public void onReceivedHttpAuthRequest(WebView v, HttpAuthHandler handler, String host, String realm) {
+                if (host.equals("127.0.0.1")) handler.proceed("droid", readOta("linux_token", ""));
+                else handler.cancel();
+            }
+            @Override public void onReceivedError(WebView v, android.webkit.WebResourceRequest r,
+                                                  android.webkit.WebResourceError err) {
+                // stato "running" rimasto da prima (Debian fermato o tablet riavviato): si riavvia il terminale
+                if (r.isForMainFrame()) {
+                    writeOta("linux_status", "ready");
+                    startRequested = false;
+                    termRoot.setVisibility(View.GONE);
+                    shown = "";
+                }
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) {
+                return !r.getUrl().toString().startsWith(TERMINAL);    // niente navigazione altrove
+            }
+            @Override public void onPageFinished(WebView v, String url) {
+                if (!url.startsWith(TERMINAL)) return;
+                v.evaluateJavascript(JS, null);
+                if (t == cur) {
+                    v.evaluateJavascript("gbos.ctrl(" + ctrlOn + ");gbos.select(" + selectOn + ")", null);
+                }
+            }
+        });
+        w.setWebChromeClient(new android.webkit.WebChromeClient() {
+            @Override public void onReceivedTitle(WebView v, String title) {
+                // ttyd: "<titolo del terminale> | <comando>": resta solo il titolo (es. "droid@localhost: ~")
+                String x = title == null ? "" : title;
+                int bar = x.lastIndexOf(" | ");
+                if (bar > 0) x = x.substring(0, bar);
+                t.title = x.startsWith("ttyd") || x.startsWith("http") ? "" : x.trim();
+                refreshChip(t);
+            }
+        });
+        t.chip = new LinearLayout(this);
+        t.chip.setOrientation(LinearLayout.HORIZONTAL);
+        t.chip.setGravity(Gravity.CENTER_VERTICAL);
+        t.chip.setPadding(dp(14), 0, dp(6), 0);
+        t.label = text("", 14, TEXT2, "google-sans", Typeface.NORMAL);
+        t.label.setSingleLine(true);
+        t.label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.label.setMaxWidth(dp(200));
+        t.chip.addView(t.label);
+        t.close = text("✕", 13, TEXT2, "google-sans", Typeface.NORMAL);
+        t.close.setGravity(Gravity.CENTER);
+        t.close.setContentDescription(getString(R.string.linux_term_close_tab));
+        t.close.setOnClickListener(v -> closeTab(t));
+        t.close.setBackground(ripple(Color.TRANSPARENT, 100));
+        t.chip.addView(t.close, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        t.chip.setOnClickListener(v -> selectTab(t));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(36));
+        lp.rightMargin = dp(6);
+        tabStrip.addView(t.chip, lp);
+        tabs.add(t);
+        webHolder.addView(w, new FrameLayout.LayoutParams(-1, -1));
+        w.loadUrl(TERMINAL);
+        selectTab(t);
+    }
+
+    private void selectTab(Tab t) {
+        if (cur != null && cur != t) cur.web.evaluateJavascript("window.gbos&&(gbos.ctrl(false),gbos.select(false))", null);
+        cur = t;
+        ctrlOn = false;
+        selectOn = false;
+        for (Tab o : tabs) {
+            o.web.setVisibility(o == t ? View.VISIBLE : View.INVISIBLE);
+            refreshChip(o);
+        }
+        styleToggle(ctrlKey, false);
+        styleToggle(selectKey, false);
+        t.web.requestFocus();
+        js("gbos.focus()");
+        final View chip = t.chip;
+        chip.post(() -> chip.requestRectangleOnScreen(new android.graphics.Rect(0, 0, chip.getWidth(), chip.getHeight())));
+    }
+
+    private void closeTab(Tab t) {
+        if (tabs.size() <= 1) return;
+        int i = tabs.indexOf(t);
+        tabs.remove(t);
+        tabStrip.removeView(t.chip);
+        webHolder.removeView(t.web);
+        t.web.destroy();                // si chiude la connessione: ttyd termina la shell di questa scheda
+        if (cur == t) selectTab(tabs.get(Math.min(i, tabs.size() - 1)));
+        else for (Tab o : tabs) refreshChip(o);
+    }
+
+    private void cycleTab(int dir) {
+        if (tabs.size() < 2 || cur == null) return;
+        int i = (tabs.indexOf(cur) + dir + tabs.size()) % tabs.size();
+        selectTab(tabs.get(i));
+    }
+
+    private void refreshChip(Tab t) {
+        boolean on = t == cur;
+        t.label.setText(t.title.isEmpty() ? getString(R.string.linux_term_tab, t.number) : t.number + "  \u00b7  " + t.title);
+        t.label.setTextColor(on ? ON_ACCENT : TEXT2);
+        t.label.setTypeface(Typeface.create("google-sans", on ? Typeface.BOLD : Typeface.NORMAL));
+        t.close.setTextColor(on ? ON_ACCENT : TEXT2);
+        t.close.setVisibility(tabs.size() > 1 ? View.VISIBLE : View.GONE);
+        t.chip.setPadding(dp(14), 0, tabs.size() > 1 ? dp(6) : dp(14), 0);
+        t.chip.setBackground(ripple(on ? ACCENT : CARD, 100));
+    }
+
+    private void setCtrl(boolean on) {
+        ctrlOn = on;
+        styleToggle(ctrlKey, on);
+        js("gbos.ctrl(" + on + ")");
+    }
+
+    private void setSelect(boolean on) {
+        selectOn = on;
+        styleToggle(selectKey, on);
+        js("gbos.select(" + on + ")");
+        if (on) notice(getString(R.string.linux_term_select_hint));
+    }
+
+    private void js(String code) {
+        if (cur != null) cur.web.evaluateJavascript("window.gbos&&" + code, null);
+    }
+
+    private void sendKeys(String seq) {
+        js("gbos.send(" + JSONObject.quote(seq) + ")");
+        if (ctrlOn) setCtrl(false);
+    }
+
+    private void copyText(String s) {
+        if (s == null || s.isEmpty()) { notice(getString(R.string.linux_term_nothing_selected)); return; }
+        android.content.ClipboardManager cm = getSystemService(android.content.ClipboardManager.class);
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("Terminal", s));
+        if (selectOn) setSelect(false);
+        notice(getString(R.string.linux_term_copied));
+    }
+
+    private void pasteText() {
+        android.content.ClipboardManager cm = getSystemService(android.content.ClipboardManager.class);
+        android.content.ClipData c = cm.getPrimaryClip();
+        if (c == null || c.getItemCount() == 0) return;
+        CharSequence t = c.getItemAt(0).coerceToText(this);
+        if (t == null || t.length() == 0) return;
+        js("gbos.paste(" + JSONObject.quote(t.toString()) + ")");
+    }
+
+    private void notice(String s) {
+        flash.animate().cancel();
+        flash.setText(s);
+        flash.setVisibility(View.VISIBLE);
+        flash.animate().alpha(1f).setDuration(150).withEndAction(() ->
+                flash.animate().alpha(0f).setStartDelay(1400).setDuration(300)
+                        .withEndAction(() -> flash.setVisibility(View.GONE))).start();
+    }
+
+    /** Tasto della barra: seq != null manda quella sequenza al terminale. */
+    private TextView key(String label, String seq) {
+        TextView k = text(label, 14, TEXT, "google-sans", Typeface.NORMAL);
+        k.setGravity(Gravity.CENTER);
+        k.setMinWidth(dp(48));
+        k.setPadding(dp(12), 0, dp(12), 0);
+        k.setFocusable(false);
+        k.setBackground(ripple(CARD, 10));
+        if (seq != null) k.setOnClickListener(v -> sendKeys(seq));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(40));
+        lp.rightMargin = dp(6);
+        keyRow.addView(k, lp);
+        return k;
+    }
+
+    private void gap() {
+        View v = new View(this);
+        keyRow.addView(v, new LinearLayout.LayoutParams(dp(10), 1));
+    }
+
+    private TextView iconKey(String label, int sp) {
+        TextView k = text(label, sp, TEXT, "google-sans", Typeface.NORMAL);
+        k.setGravity(Gravity.CENTER);
+        k.setFocusable(false);
+        k.setBackground(ripple(CARD, 100));
+        return k;
+    }
+
+    private void styleToggle(TextView k, boolean on) {
+        if (k == null) return;
+        k.setTextColor(on ? ON_ACCENT : TEXT);
+        k.setTypeface(Typeface.create("google-sans", on ? Typeface.BOLD : Typeface.NORMAL));
+        k.setBackground(ripple(on ? ACCENT : CARD, 10));
+    }
+
+    private android.graphics.drawable.Drawable ripple(int color, int radiusDp) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setCornerRadius(dp(radiusDp));
+        shape.setColor(color);
+        GradientDrawable mask = new GradientDrawable();
+        mask.setCornerRadius(dp(radiusDp));
+        mask.setColor(Color.WHITE);
+        return new RippleDrawable(ColorStateList.valueOf(0x33A8C7FA), shape, mask);
+    }
+
+    @Override
+    protected void onDestroy() {
+        for (Tab t : tabs) t.web.destroy();
+        tabs.clear();
+        super.onDestroy();
     }
 
     // ---------------------------------------------------------------- vista di stato
@@ -322,6 +799,9 @@ public class LinuxActivity extends Activity {
         ((LinearLayout.LayoutParams) bar.getLayoutParams()).topMargin = dp(24);
         action = button("", true, null);
         col.addView(action, margins(dp(28)));
+        // offline install: the complete Linux file (googlebook-linux-offline-*.tar) copied to the tablet
+        fromFile = button(getString(R.string.linux_term_from_file), false, v -> pickFile());
+        col.addView(fromFile, margins(dp(12)));
         FrameLayout wrap = new FrameLayout(this);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(560), ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER);

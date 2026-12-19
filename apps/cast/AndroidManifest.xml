@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Trasmissione schermo (Miracast, sorgente Wi-Fi Display) di Googlebook OS. App privilegiata in system_ext.
+     Android 16 non ha più il motore Miracast di sistema ("listenForRemoteDisplay is no longer supported"): qui c'è
+     tutto (Wi-Fi Direct, RTSP, H.264/AAC in MPEG-TS su RTP). L'elemento WFD del Wi-Fi Direct lo imposta gbos-ota.sh
+     (root) perché CONFIGURE_WIFI_DISPLAY è solo per il sistema. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.gbos.cast"
+    android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="35" />
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- privilegiati (privapp-permissions-gbos.xml): l'audio lascia gli altoparlanti e va allo schermo -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_ROUTING" />
+    <uses-permission android:name="android.permission.CAPTURE_AUDIO_OUTPUT" />
+    <application android:label="@string/app_name" android:icon="@drawable/ic_launcher" android:allowBackup="false">
+        <activity android:name=".CastActivity" android:exported="true" android:launchMode="singleTask"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Impostazioni > Dispositivi connessi > Trasmetti apre noi (priorità valida perché app di sistema) -->
+            <intent-filter android:priority="1">
+                <action android:name="android.settings.CAST_SETTINGS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <service android:name=".CastService" android:exported="false" android:foregroundServiceType="mediaProjection" />
+        <service android:name=".CastTile" android:exported="true" android:label="@string/app_name"
+            android:icon="@drawable/ic_cast" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+    </application>
+</manifest>

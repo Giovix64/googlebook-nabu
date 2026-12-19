@@ -7,6 +7,7 @@
 #   reboot    riavvio dopo un aggiornamento riuscito
 #   reboot_now  riavvio subito (Settings for tablet > Microphone)
 #   root_cmd    root facoltativo KernelSU Next: on | off (stato in root_status)
+#   wfd         Trasmissione schermo (com.gbos.cast): on | off, seguito dall'ora (stato in wfd_status: on | off | wait)
 #   linux_cmd   Linux: install | reinstall | start | stop | remove | display | apps | app:<id> (gbos-linux.sh)
 # e legge lo stato da  status  (state=..., progress=0..100, error=...).
 #
@@ -219,7 +220,7 @@ cm_check() {
   [ "$w" = "${last_cm:-}" ] && [ "$sf" = "${last_sf:-}" ] && return 0
   /system/bin/service call SurfaceFlinger 1008 i32 "$w" </dev/null >/dev/null 2>&1 && last_cm=$w && last_sf=$sf
 }
-# Standby leggero (Settings for tablet, files/ota/light_standby, attivo se manca): un wakelock del kernel impedisce
+# Standby leggero (Settings for tablet, files/ota/light_standby; dalla 1.0.16 SPENTO se manca, prima attivo): un wakelock del kernel impedisce
 # la sospensione profonda (s2idle). Schermo spento, Doze e modalità di consumo restano; il kernel non entra mai nel
 # percorso di sospensione dove il SoC si resettava (0.4.2x). Su questo tablet s2idle arriva solo agli stati
 # superficiali, quindi la batteria a schermo spento cambia poco.
@@ -236,11 +237,13 @@ light_standby() {
 # Dopo un OTA lo slot nuovo parte col boot senza root: root_boot_check riscrive boot-root.img del vendor nuovo.
 RB=/vendor/etc/gbos-root/boot-root.img; RD=/data/gbos-root
 root_part() { echo "/dev/block/by-name/boot$(getprop ro.boot.slot_suffix)"; }
-root_state() {
-  [ -f $RB ] || { echo unavailable; return; }
-  if [ -f $RD/enabled ]; then [ -d /sys/module/kernelsu ] && echo on || echo reboot
-  else [ -d /sys/module/kernelsu ] && echo reboot || echo off; fi
+root_state() {   # stato in $RS (senza $(...): una subshell al secondo in meno)
+  [ -f $RB ] || { RS=unavailable; return; }
+  if [ -f $RD/enabled ]; then [ -d /sys/module/kernelsu ] && RS=on || RS=reboot
+  else [ -d /sys/module/kernelsu ] && RS=reboot || RS=off; fi
 }
+# schermo acceso? (letto senza processi; se il file manca si considera acceso)
+scr_on() { _s=; read -r _s < /sys/class/drm/card0-DSI-1/dpms 2>/dev/null; [ "$_s" != Off ]; }
 root_apply() {   # $1 = on | off
   P=$(root_part); [ -b "$P" ] && [ -f $RB ] || return 1
   case $1 in
@@ -287,6 +290,25 @@ qs_tiles() {
   mkdir -p /data/vendor/gbos; touch /data/vendor/gbos/qs-tiles-1-$qu
 }
 
+# 1.5: il riquadro "Trasmetti" di sistema non fa più niente (Android 16 senza Miracast): al suo posto quello di
+# Trasmissione schermo (com.gbos.cast), una volta per utente; se non c'era, aggiunto in fondo.
+cast_tile() {
+  qu=$($CMD activity get-current-user </dev/null 2>/dev/null)
+  case $qu in ""|*[!0-9]*) return 0 ;; esac
+  [ -f /data/vendor/gbos/qs-cast-1-$qu ] && return 0
+  [ "$($CMD settings get --user "$qu" secure user_setup_complete </dev/null 2>/dev/null)" = 1 ] || return 0
+  [ -f /data/vendor/gbos/qs-tiles-1-$qu ] || return 0   # prima la lista predefinita di qs_tiles
+  ct='custom(com.gbos.cast/com.gbos.cast.CastTile)'
+  qc=$($CMD settings get --user "$qu" secure sysui_qs_tiles </dev/null 2>/dev/null)
+  case $qc in ""|null) return 0 ;; esac
+  qn=$(echo "$qc" | awk -F, -v C="$ct" '{
+       s = ""; h = 0; for (i = 1; i <= NF; i++) { t = $i; if (t == "cast") t = C; if (t == "" || seen[t]++) continue
+         if (t == C) h = 1; s = s (s == "" ? "" : ",") t }
+       if (!h) s = s "," C; print s }')
+  [ -n "$qn" ] && [ "$qn" != "$qc" ] && $CMD statusbar set-tiles "$qn" </dev/null >/dev/null 2>&1
+  mkdir -p /data/vendor/gbos; touch /data/vendor/gbos/qs-cast-1-$qu
+}
+
 # Terminale di Google (VmTerminalApp, nell'APEX della virtualizzazione): sul Pad 5 non può partire (niente
 # virtualizzazione) e c'è il nostro Terminale Linux. Disattivato una volta per utente, dopo il setup.
 gterm_off() {
@@ -297,15 +319,44 @@ gterm_off() {
   $CMD package disable --user "$qu" com.android.virtualization.terminal </dev/null >/dev/null 2>&1
   mkdir -p /data/vendor/gbos; touch /data/vendor/gbos/gterm-off-$qu
 }
+# Trasmissione schermo (app com.gbos.cast, Miracast): wpa_supplicant si presenta come sorgente Wi-Fi Display
+# (elemento WFD: sorgente, sessione disponibile, RTSP 7236, 50 Mbit/s). Android lo lascia impostare solo al sistema
+# (CONFIGURE_WIFI_DISPLAY). wifi_display si accende solo col Wi-Fi Direct attivo (p2p-dev, cioè mentre l'app cerca
+# gli schermi): finché non riesce si riprova a ogni giro ("wait"), poi un controllo ogni 5 s (col Wi-Fi spento e
+# riacceso wpa_supplicant riparte senza).
+WPA="/vendor/bin/wpa_cli -p /data/vendor/wifi/wpa/sockets -i wlan0"
+WFD_IE=000600101c440032
+WPAP="/vendor/bin/wpa_cli -p /data/vendor/wifi/wpa/sockets -i p2p-dev-wlan0"
+wfd_apply() {   # wfd_apply on|off -> $WS = on | off | wait
+  if [ "$1" = on ]; then
+    WS=wait
+    # gruppo Wi-Fi Direct su un'interfaccia sua (p2p-wlan0-0): con 1 (overlay originale) finiva su wlan0, Android
+    # riconnetteva il Wi-Fi di casa sopra e la connessione con la TV falliva (13/12, Samsung). Anche nell'overlay (1.5).
+    [ "$($WPAP GET p2p_no_group_iface 2>/dev/null)" = 0 ] || { $WPAP SET p2p_no_group_iface 0; $WPA SET p2p_no_group_iface 0; } >/dev/null 2>&1
+    [ "$($WPA GET wifi_display 2>/dev/null)" = 1 ] && [ "$($WPA WFD_SUBELEM_GET 0 2>/dev/null)" = $WFD_IE ] && { WS=on; return 0; }
+    $WPA WFD_SUBELEM_SET 0 $WFD_IE >/dev/null 2>&1
+    [ "$($WPA SET wifi_display 1 2>/dev/null)" = OK ] && WS=on
+  else
+    $WPA SET wifi_display 0 >/dev/null 2>&1; WS=off
+  fi
+  return 0
+}
+put() {   # put <dir> <file> <valore>: file di stato per l'app (proprietario e contesto della cartella)
+  echo "$3" > "$1/$2.tmp"; chown "$($TB/stat -c %u:%g "$1")" "$1/$2.tmp"
+  chcon "$($TB/ls -Zd "$1" | cut -d' ' -f1)" "$1/$2.tmp" 2>/dev/null; mv "$1/$2.tmp" "$1/$2"
+}
 # lettura di un file senza processi (cat ogni secondo teneva sveglia la CPU): rd <file> -> $R ("" se manca)
 rd() { R=; [ -f "$1" ] && read -r R < "$1"; return 0; }
 booted() { [ "${booted_ok:-}" = 1 ] && return 0; [ "$(getprop sys.boot_completed)" = 1 ] && booted_ok=1; }
 gver=$(getprop ro.vendor.gbos.version)
-light_standby 1      # subito all'avvio, prima che l'utente possa spegnere lo schermo (poi vale la scelta salvata)
-last_ls=1
+# 1.0.16: predefinito spento (sospensione profonda s2idle, dopo la correzione del display 0065). All'avvio niente
+# wakelock: chi ha scelto "1" lo riceve appena la memoria utente è pronta (pochi secondi, a schermo acceso).
+light_standby 0
+last_ls=0
 while true; do
   mode=normal
-  want_ls=1
+  want_ls=0
+  want_wfd=off
   if [ $lid_done = 0 ] && booted; then
     lb=$($CMD settings get global lid_behavior </dev/null 2>/dev/null)
     lid_apply "${lb:-0}" && lid_done=1
@@ -325,7 +376,12 @@ while true; do
         $CMD settings put system min_refresh_rate 0.0 </dev/null >/dev/null 2>&1 && last_rr=$rr
       fi ;;
     esac
-    rd "$d/light_standby"; [ "$R" = 0 ] && want_ls=0
+    rd "$d/light_standby"; [ "$R" = 1 ] && want_ls=1
+    # Trasmissione schermo: wfd = "on <ora>" | "off <ora>"; stato del giro prima in wfd_status
+    if [ -f "$d/wfd" ]; then
+      rd "$d/wfd"; [ "${R%% *}" = on ] && want_wfd=on
+      rd "$d/wfd_status"; [ "$R" != "${last_wfd:-off}" ] && put "$d" wfd_status "${last_wfd:-off}"
+    fi
     rd "$d/power_mode"; pm=$R
     case $pm in performance|normal|saver) mode=$pm ;; esac
     # versione installata per l'app (le app non possono leggere ro.vendor.gbos.version)
@@ -406,7 +462,7 @@ while true; do
       rc=$(cat "$d/root_cmd"); rm -f "$d/root_cmd"
       case $rc in on|off) root_err=; root_apply "$rc" || root_err=1 ;; esac
     fi
-    rs=$(root_state); [ -n "${root_err:-}" ] && rs=error
+    root_state; rs=$RS; [ -n "${root_err:-}" ] && rs=error
     rd "$d/root_status"
     if [ "$R" != "$rs" ]; then
       echo "$rs" > "$d/root_status.tmp"; chown "$($TB/stat -c %u:%g "$d")" "$d/root_status.tmp"
@@ -423,15 +479,23 @@ while true; do
     fi
   done
   if [ "$want_ls" != "$last_ls" ]; then light_standby "$want_ls"; last_ls=$want_ls; fi
+  if [ "$want_wfd" = on ]; then
+    if [ "${last_wfd:-off}" != on ] || [ "${tick:-0}" = 0 ]; then wfd_apply on; last_wfd=$WS; fi
+  elif [ "${last_wfd:-off}" != off ]; then
+    wfd_apply off; last_wfd=off
+  fi
   # ogni 5 secondi (o subito se la modalità cambia): pochi processi in più a schermo acceso
   tick=$(( (${tick:-0} + 1) % 5 ))
   qtick=$(( (${qtick:-0} + 1) % 60 ))      # ogni minuto, finché non è fatto per l'utente attuale
-  [ $qtick = 1 ] && booted && { qs_tiles; gterm_off; }
+  [ $qtick = 1 ] && booted && { qs_tiles; cast_tile; gterm_off; }
   [ $tick = 0 ] && vpn_user0
-  [ $(( tick % 2 )) = 0 ] && booted && cm_check   # filtri colore: ogni ~2 secondi
+  # 1.0.16: a schermo spento niente filtri colore (cmd settings + pidof svegliavano anche system_server) né
+  # controllo periodico del governor, e un giro ogni 5 s invece che ogni secondo
+  son=1; scr_on || son=0
+  [ $son = 1 ] && [ $(( tick % 2 )) = 0 ] && booted && cm_check   # filtri colore: ogni ~2 secondi
   [ -z "${root_checked:-}" ] && booted && { root_boot_check; root_checked=1; }
-  if [ "$mode" != "${last_mode:-}" ] || [ $tick = 0 ]; then
+  if [ "$mode" != "${last_mode:-}" ] || { [ $tick = 0 ] && [ $son = 1 ]; }; then
     booted && power_enforce "$mode" && last_mode=$mode
   fi
-  sleep 1
+  if [ $son = 1 ]; then sleep 1; else sleep 5; fi
 done

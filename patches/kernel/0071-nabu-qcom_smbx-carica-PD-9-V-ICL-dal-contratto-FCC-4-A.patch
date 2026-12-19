@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Giovix64 <Giovix64@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 10:35:00 +0100
+Subject: [PATCH] nabu: qcom_smbx, carica PD 9 V con ICL dal contratto e FCC 4 A
+
+Con contratto PD >= 8,5 V: ICL = min(3 A, corrente del contratto letta dalla psy tcpm), minimo 1,5 A; FCC 4 A
+(0,46C sulla batteria da 8720 mAh). Prima ICL 2 A e FCC 3 A: ~11 W in batteria (GitHub #15). Provato con un
+caricatore 9 V/3 A: ~3,85 A in batteria (~15,7 W), batteria al massimo 31 °C. Restano la regolazione in hardware
+del PM8150B e la protezione di temperatura (45/42 °C).
+---
+--- a/drivers/power/supply/qcom_smbx.c
++++ b/drivers/power/supply/qcom_smbx.c
+@@ -451,15 +451,17 @@
+ 
+ /*
+  * gbos-nabu: carica PD a 9 V. Il caricatore negozia 9 V (tcpm sceglie il PDO più potente entro 9 V), ma ICL
+- * 1,5 A e FCC 1,95 A fissi limitavano la carica come a 5 V. Con contratto PD >= 8,5 V: ICL 2 A (circa 18 W, come il
+- * porting Windows) e FCC 3 A (0,35C sulla batteria da 8720 mAh). Solo con batteria fra 10 e 45 °C come Xiaomi (si torna sotto
++ * 1,5 A e FCC 1,95 A fissi limitavano la carica come a 5 V. Con contratto PD >= 8,5 V: ICL fino a 3 A ma mai oltre la
++ * corrente del contratto (un caricatore 9 V / 2 A riceve al massimo 2 A) e FCC 4 A (0,46C sulla batteria da 8720 mAh;
++ * Xiaomi arriva a 5,9 A). Solo con batteria fra 10 e 45 °C come Xiaomi (si torna sotto
+  * 42 °C); oltre 50 °C FCC 1 A (fino a 47 °C). Controllo ogni 30 s. Fuori da queste condizioni restano i valori di sempre. L'AICL resta attivo.
+  */
+ #define NABU_TCPM_PSY		"tcpm-source-psy-c440000.spmi:pmic@2:typec@1500"
+ #define NABU_BATT_PSY		"qcom-battery"
+ #define NABU_HV_MIN_UV		8500000
+-#define NABU_HV_ICL_UA		2000000
+-#define NABU_HV_FCC_UA		3000000
++#define NABU_HV_ICL_UA		3000000	/* massimo; in pratica min(questo, corrente del contratto) */
++#define NABU_HV_ICL_MIN_UA	1500000	/* contratto ignoto o più basso: come a 5 V */
++#define NABU_HV_FCC_UA		4000000
+ #define NABU_BASE_FCC_UA	1950000
+ #define NABU_HV_TEMP_MIN	100	/* decimi di °C */
+ #define NABU_HV_TEMP_MAX	450	/* come Xiaomi (JEITA_WARM_THR) e lo standard JEITA */
+@@ -495,6 +497,16 @@
+ 	return uv;
+ }
+ 
++/* Corrente massima del contratto USB-C in uA (0 se non disponibile) */
++static int nabu_contract_ua(void)
++{
++	int ua = 0;
++
++	if (nabu_psy_int(NABU_TCPM_PSY, POWER_SUPPLY_PROP_CURRENT_MAX, &ua) || ua < 0)
++		return 0;
++	return ua;
++}
++
+ /*
+  * Tensione ammessa in ingresso secondo il contratto PD, come smblib_set_usb_pd_allowed_voltage() di Xiaomi: senza
+  * FORCE_9V il PM8150B con un contratto a 9 V segnala USBIN_OV e mette la carica in pausa (visto il 6/12:
+@@ -614,7 +626,9 @@
+ 	contract_uv = nabu_contract_uv();
+ 	nabu_set_allowance(chip, contract_uv);
+ 	if (nabu_hv_allowed(chip, contract_uv)) {
+-		current_ua = max(current_ua, (unsigned int)NABU_HV_ICL_UA);
++		unsigned int hv_icl = min_t(unsigned int, NABU_HV_ICL_UA, nabu_contract_ua());
++
++		current_ua = max_t(unsigned int, hv_icl, NABU_HV_ICL_MIN_UA);
+ 		nabu_set_fcc(chip, NABU_HV_FCC_UA);
+ 		if (!chip->hv_boost)
+ 			dev_info(chip->dev, "gbos: 9 V charging on (ICL %u uA, FCC %u uA)\n",

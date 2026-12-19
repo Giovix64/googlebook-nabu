@@ -90,4 +90,17 @@
     <string name="linux_term_retry">Riprova</string>
     <string name="pen_action_failed">Questa scorciatoia ora non è disponibile</string>
     <string name="linux_term_removing">Rimozione di Linux</string>
+    <string name="linux_term_new_tab">Nuova scheda</string>
+    <string name="linux_term_close_tab">Chiudi scheda</string>
+    <string name="linux_term_tab">Terminale %1$d</string>
+    <string name="linux_term_select">Seleziona</string>
+    <string name="linux_term_copy">Copia</string>
+    <string name="linux_term_paste">Incolla</string>
+    <string name="linux_term_copied">Copiato</string>
+    <string name="linux_term_nothing_selected">Nessun testo selezionato</string>
+    <string name="linux_term_select_hint">Trascina sul testo per selezionarlo, poi tocca Copia</string>
+    <string name="linux_term_max_tabs">Massimo 8 schede</string>
+    <string name="linux_term_from_file">Installa da file</string>
+    <string name="linux_term_copying">Copio il file di Linux</string>
+    <string name="linux_term_checking_file">Controllo il file…</string>
 </resources>

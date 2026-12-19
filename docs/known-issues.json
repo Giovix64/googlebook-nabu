@@ -31,7 +31,7 @@
       "area": "Sound",
       "title": "If the sound system is slow to start (about 3 minutes after startup), the microphone stays off until the next restart",
       "since": "0.4.37",
-      "fixed": null,
+      "fixed": "1.0.18",
       "workaround": "Settings for tablet > Microphone > Check, then Restart now"
     },
     {
@@ -125,10 +125,27 @@
       "id": "speaker-crackle-high-volume",
       "severity": "minor",
       "area": "Sound",
-      "title": "The speakers sometimes crackle at high volume",
+      "title": "The speakers sometimes crackle, often when playback starts after they've been quiet for a while",
       "since": "0.4.37",
-      "fixed": null,
-      "workaround": "keep the volume a bit lower"
+      "fixed": "1.0.19"
+    },
+    {
+      "id": "sleep-shutdown",
+      "severity": "major",
+      "area": "System",
+      "title": "The tablet sometimes turns off or restarts by itself, mostly with the screen off",
+      "since": "1.0.16",
+      "fixed": "1.0.19",
+      "workaround": "turn on Light standby in Settings for tablet > Power mode"
+    },
+    {
+      "id": "clock-reset-after-restart",
+      "severity": "minor",
+      "area": "System",
+      "title": "After every restart the date and time go back to the day the system was built, until the tablet gets the time from the internet",
+      "since": "0.1.0",
+      "fixed": "1.0.17",
+      "workaround": "keep automatic date and time on"
     },
     {
       "id": "bluetooth-screen-off",
@@ -178,6 +195,38 @@
       "since": "0.1.3",
       "fixed": "1.0.15",
       "workaround": "use a USB-C PD charger with a USB-C to USB-C cable"
+    },
+    {
+      "id": "video-app-crash-1080p",
+      "severity": "major",
+      "area": "Apps",
+      "title": "Instagram and some other video apps close by themselves when playing Full HD videos",
+      "since": "0.4.6",
+      "fixed": "1.0.16"
+    },
+    {
+      "id": "battery-drain-screen-off",
+      "severity": "major",
+      "area": "Battery",
+      "title": "The battery drains fast with the screen off (the tablet never went into deep sleep)",
+      "since": "0.4.29",
+      "fixed": "1.0.16"
+    },
+    {
+      "id": "screen-cast",
+      "severity": "major",
+      "area": "Display",
+      "title": "Screen casting to TVs (Miracast) is not available",
+      "since": "0.1",
+      "fixed": "1.5"
+    },
+    {
+      "id": "video-apps-echo-ticking",
+      "severity": "minor",
+      "area": "Sound",
+      "title": "In video apps like TikTok and Instagram the sound sometimes echoes, sounds doubled or ticks",
+      "since": "0.4.26",
+      "fixed": "1.5.3"
     }
   ]
 }

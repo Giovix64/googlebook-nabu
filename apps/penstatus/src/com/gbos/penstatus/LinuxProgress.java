@@ -23,7 +23,8 @@ final class LinuxProgress {
 
     /** Stato leggibile: {percentuale 0..100 o -1, testo della fase}. */
     static Object[] read(Context c) {
-        if (downloadPct >= 0) return new Object[]{downloadPct * 10 / 100, c.getString(R.string.linux_term_downloading)};
+        if (downloadPct >= 0) return new Object[]{downloadPct * 10 / 100, c.getString(LinuxActivity.importing
+                ? R.string.linux_term_copying : R.string.linux_term_downloading)};
         String ph = "extract"; int pct = -1;
         try {
             String[] p = new String(Files.readAllBytes(new File(c.getExternalFilesDir(null), "ota/linux_progress").toPath()),

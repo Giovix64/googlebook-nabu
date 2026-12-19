@@ -101,4 +101,17 @@
     <string name="linux_phase_extra">Installing the app store</string>
     <string name="pen_action_failed">That shortcut isn\'t available right now</string>
     <string name="linux_term_removing">Removing Linux</string>
+    <string name="linux_term_new_tab">New tab</string>
+    <string name="linux_term_close_tab">Close tab</string>
+    <string name="linux_term_tab">Terminal %1$d</string>
+    <string name="linux_term_select">Select</string>
+    <string name="linux_term_copy">Copy</string>
+    <string name="linux_term_paste">Paste</string>
+    <string name="linux_term_copied">Copied</string>
+    <string name="linux_term_nothing_selected">Nothing selected</string>
+    <string name="linux_term_select_hint">Drag over the text to select it, then tap Copy</string>
+    <string name="linux_term_max_tabs">Up to 8 tabs</string>
+    <string name="linux_term_from_file">Install from a file</string>
+    <string name="linux_term_copying">Copying the Linux file</string>
+    <string name="linux_term_checking_file">Checking the file…</string>
 </resources>

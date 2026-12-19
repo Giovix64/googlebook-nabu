@@ -89,4 +89,17 @@
     <string name="linux_term_error_desc">Vérifiez la connexion Internet et réessayez.</string>
     <string name="linux_term_retry">Réessayer</string>
     <string name="linux_term_removing">Suppression de Linux</string>
+    <string name="linux_term_new_tab">Nouvel onglet</string>
+    <string name="linux_term_close_tab">Fermer l\'onglet</string>
+    <string name="linux_term_tab">Terminal %1$d</string>
+    <string name="linux_term_select">Sélectionner</string>
+    <string name="linux_term_copy">Copier</string>
+    <string name="linux_term_paste">Coller</string>
+    <string name="linux_term_copied">Copié</string>
+    <string name="linux_term_nothing_selected">Aucune sélection</string>
+    <string name="linux_term_select_hint">Faites glisser sur le texte pour le sélectionner, puis appuyez sur Copier</string>
+    <string name="linux_term_max_tabs">8 onglets maximum</string>
+    <string name="linux_term_from_file">Installer depuis un fichier</string>
+    <string name="linux_term_copying">Copie du fichier Linux</string>
+    <string name="linux_term_checking_file">Vérification du fichier…</string>
 </resources>

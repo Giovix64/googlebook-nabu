@@ -89,4 +89,17 @@
     <string name="linux_term_error_desc">Verifique a conexão com a internet e tente de novo.</string>
     <string name="linux_term_retry">Tentar de novo</string>
     <string name="linux_term_removing">Removendo o Linux</string>
+    <string name="linux_term_new_tab">Nova aba</string>
+    <string name="linux_term_close_tab">Fechar aba</string>
+    <string name="linux_term_tab">Terminal %1$d</string>
+    <string name="linux_term_select">Selecionar</string>
+    <string name="linux_term_copy">Copiar</string>
+    <string name="linux_term_paste">Colar</string>
+    <string name="linux_term_copied">Copiado</string>
+    <string name="linux_term_nothing_selected">Nada selecionado</string>
+    <string name="linux_term_select_hint">Arraste sobre o texto para selecioná-lo e toque em Copiar</string>
+    <string name="linux_term_max_tabs">Até 8 abas</string>
+    <string name="linux_term_from_file">Instalar de um arquivo</string>
+    <string name="linux_term_copying">Copiando o arquivo do Linux</string>
+    <string name="linux_term_checking_file">Verificando o arquivo…</string>
 </resources>

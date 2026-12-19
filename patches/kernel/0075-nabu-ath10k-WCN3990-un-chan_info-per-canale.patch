@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Giovix64 <Giovix64@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 12:45:00 +0100
+Subject: [PATCH] nabu: ath10k, WCN3990 manda un chan_info per canale
+
+Da dev-harsh1998/nabu-ack (99380f0, parte ath10k): firmware-5.bin del WCN3990 non dichiara
+SINGLE_CHAN_INFO_PER_CHANNEL, ma manda un evento per canale piu' uno di fine con freq=0. Il gestore a coppie
+sbagliava i dati dei canali e scriveva "chan info: invalid frequency 0" a ogni scansione.
+---
+--- a/drivers/net/wireless/ath/ath10k/core.c
++++ b/drivers/net/wireless/ath/ath10k/core.c
+@@ -2980,6 +2980,16 @@
+ 
+ 	ar->running_fw = fw;
+ 
++	/*
++	 * gbos-nabu (da dev-harsh1998/nabu-ack): il firmware HL del WCN3990 manda un chan_info per ogni canale scansionato
++	 * piu' un segnale di fine con freq=0, ma i metadati di firmware-5.bin non hanno il bit
++	 * SINGLE_CHAN_INFO_PER_CHANNEL: il gestore "a coppie" accoppiava male gli eventi (dati dei canali sbagliati e
++	 * "chan info: invalid frequency 0" a ogni scansione). Si forza il gestore giusto.
++	 */
++	if (QCA_REV_WCN3990(ar))
++		set_bit(ATH10K_FW_FEATURE_SINGLE_CHAN_INFO_PER_CHANNEL,
++			ar->normal_mode_fw.fw_file.fw_features);
++
+ 	if (!test_bit(ATH10K_FW_FEATURE_NON_BMI,
+ 		      ar->running_fw->fw_file.fw_features)) {
+ 		ath10k_bmi_start(ar);
