@@ -80,6 +80,27 @@ New versions are built on top of the previous release with `scripts/release/patc
   windows app.
 - `docs/` — changelog, known issues, roadmap and the development logs (`DEVLOG-it.md`, `HANDOFF.md`, in Italian).
 
+## Credits
+
+Most of the code that talks to the hardware comes from the community. This port stands on their work:
+
+- **[sm8150-mainline](https://github.com/sm8150-mainline) and [postmarketOS](https://postmarketos.org)** — mainline
+  Linux support for Snapdragon 855/860 and the Xiaomi Pad 5.
+- **[atria0/linux-xiaomi-nabu](https://github.com/atria0/linux-xiaomi-nabu)** (`nabu/6.14.11`) — the nabu drivers and
+  device tree that we ported to Google's 6.12 kernel (panel, touch, chargers, sound, pen and more).
+- **[CFM880](https://github.com/CFM880)** — the camera kernel drivers
+  ([nabu-camera](https://github.com/CFM880/nabu-camera): CAMSS, CCI, sensors, autofocus) and the research on
+  SM8150 deep sleep (platform "mem" suspend into the AOSS sleep state), which we are adapting (in testing).
+- **[Harshit Jain (dev-harsh1998)](https://github.com/dev-harsh1998)** — the Android kernel port of that deep sleep
+  stack ([nabu-ack](https://github.com/dev-harsh1998/nabu-ack)), our reference for it.
+- **[linux-msm](https://github.com/linux-msm)** — hexagonrpc and qrtr, used for the sensors.
+- **[libcamera](https://libcamera.org)** and **[Mesa](https://mesa3d.org)** (Turnip) — camera and GPU userspace.
+- **Contributors:** [enggivier](https://github.com/enggivier) (Indonesian translation), and everyone who tests and
+  reports bugs on Telegram and GitHub.
+
+What this project adds: Googlebook OS and its vendor adapted to the tablet, the integration in Android (cameras as
+a virtual webcam, audio, Bluetooth, sensors), the Device helper app, OTA updates, Linux integration and screen cast.
+
 ---
 
 ## Italiano
@@ -100,6 +121,9 @@ assistente IA. Nessuna affiliazione con Google, Dell o Xiaomi.
 Requisiti: bootloader sbloccato, batteria oltre il 50%, un cavo USB. Se hai già Googlebook OS, aggiorna dal tablet:
 **Device helper > System update** (canali Stable, Experimental e Not tested).
 
+Ringraziamenti: gran parte dei driver viene dalla community (sm8150-mainline, postmarketOS, atria0, CFM880, Harshit
+Jain e altri): vedi [Credits](#credits).
+
 ---
 
 ## 中文
@@ -117,3 +141,5 @@ Requisiti: bootloader sbloccato, batteria oltre il 50%, un cavo USB. Se hai già
 
 要求：Bootloader 已解锁，电量高于 50%，一根 USB 数据线。已经在使用 Googlebook OS？直接在平板上更新：
 **Device helper > 系统更新**。
+
+致谢：大部分硬件驱动来自社区（sm8150-mainline、postmarketOS、atria0、CFM880、Harshit Jain 等），详见 [Credits](#credits)。
