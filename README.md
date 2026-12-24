@@ -95,7 +95,8 @@ Most of the code that talks to the hardware comes from the community. This port 
   stack ([nabu-ack](https://github.com/dev-harsh1998/nabu-ack)), our reference for it.
 - **[linux-msm](https://github.com/linux-msm)** — hexagonrpc and qrtr, used for the sensors.
 - **[libcamera](https://libcamera.org)** and **[Mesa](https://mesa3d.org)** (Turnip) — camera and GPU userspace.
-- **Contributors:** [enggivier](https://github.com/enggivier) (Indonesian translation), and everyone who tests and
+- **Contributors:** [enggivier](https://github.com/enggivier) (Indonesian translation),
+  [fikriazhr](https://github.com/fikriazhr) (speaker, microphone and sensor reference data), and everyone who tests and
   reports bugs on Telegram and GitHub.
 
 What this project adds: Googlebook OS and its vendor adapted to the tablet, the integration in Android (cameras as
